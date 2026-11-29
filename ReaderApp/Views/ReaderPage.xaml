@@ -1,0 +1,205 @@
+<Page
+    x:Class="ReaderApp.Views.ReaderPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:ReaderApp.Models"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid x:Name="RootGrid" RowDefinitions="Auto,*,Auto">
+        <!-- 顶部：返回 / 书名 / 章名 / 目录，以及朗读控制 -->
+        <Grid Grid.Row="0"
+              Padding="24,12,24,10"
+              RowDefinitions="Auto,Auto,Auto"
+              Background="{ThemeResource LayerFillColorDefaultBrush}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Button Click="Back_Click"
+                        AutomationProperties.Name="返回书架"
+                        Background="Transparent" Padding="10,6">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                        <TextBlock Text="书架" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Grid.Column="1" Margin="12,0">
+                    <TextBlock x:Name="BookTitleText"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="ChapterTitleText"
+                               FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                    <Button AutomationProperties.Name="搜索"
+                            Click="Search_Click" Background="Transparent" Padding="10,6">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE721;" FontSize="14" />
+                            <TextBlock Text="搜索" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="书签"
+                            Click="Bookmarks_Click" Background="Transparent" Padding="10,6">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE735;" FontSize="14" />
+                            <TextBlock Text="书签" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="排版"
+                            Click="Typography_Click" Background="Transparent" Padding="10,6">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE8D3;" FontSize="14" />
+                            <TextBlock Text="排版" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="朗读设置"
+                            Click="TtsSettings_Click" Background="Transparent" Padding="10,6">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE713;" FontSize="14" />
+                            <TextBlock Text="朗读设置" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="目录"
+                            Click="Toc_Click" Background="Transparent" Padding="10,6">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                            <TextBlock Text="目录" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Grid.Row="1"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        Margin="0,10,0,0"
+                        VerticalAlignment="Center">
+                <TextBlock Text="朗读"
+                           VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ComboBox x:Name="VoiceCombo"
+                          Width="210"
+                          DisplayMemberPath="DisplayName"
+                          IsEnabled="False" />
+                <TextBlock Text="语速"
+                           VerticalAlignment="Center"
+                           Margin="8,0,0,0"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Slider x:Name="SpeedSlider"
+                        Width="120"
+                        Minimum="0.6"
+                        Maximum="1.8"
+                        StepFrequency="0.1"
+                        Value="1.0"
+                        ValueChanged="SpeedSlider_ValueChanged"
+                        ToolTipService.ToolTip="朗读语速倍率" />
+                <TextBlock x:Name="SpeedValueText"
+                           Text="1.0×"
+                           MinWidth="38"
+                           VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Button x:Name="SpeakPageButton" Content="朗读本页" Click="SpeakPage_Click" IsEnabled="False" />
+                <Button x:Name="SpeakChapterButton" Content="朗读本章" Click="SpeakChapter_Click" IsEnabled="False" />
+                <Button x:Name="PauseButton" Content="暂停" Click="Pause_Click" IsEnabled="False" />
+                <Button x:Name="StopButton" Content="停止" Click="Stop_Click" IsEnabled="False" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="2"
+                        Orientation="Horizontal"
+                        Spacing="12"
+                        Margin="0,8,0,0"
+                        VerticalAlignment="Center">
+                <CheckBox x:Name="ContinuousCheck"
+                          Content="连续朗读"
+                          IsChecked="True"
+                          VerticalAlignment="Center"
+                          Checked="ContinuousCheck_Changed"
+                          Unchecked="ContinuousCheck_Changed"
+                          ToolTipService.ToolTip="本章播完后自动朗读下一章；播放时后台预合成下一章音频，切换更顺畅" />
+                <CheckBox x:Name="TrackTextCheck"
+                          Content="文字跟踪"
+                          IsChecked="True"
+                          VerticalAlignment="Center"
+                          Checked="TrackTextCheck_Changed"
+                          Unchecked="TrackTextCheck_Changed"
+                          ToolTipService.ToolTip="朗读时按句高亮当前正在读的文字，并自动滚动到该位置" />
+                <CheckBox x:Name="WordTrackCheck"
+                          Content="逐字"
+                          VerticalAlignment="Center"
+                          Checked="WordTrackCheck_Changed"
+                          Unchecked="WordTrackCheck_Changed"
+                          ToolTipService.ToolTip="在句内按音频进度逐字推进高亮（卡拉 OK 式），需要文字跟踪开启" />
+                <CheckBox x:Name="FollowCheck"
+                          Content="跟读"
+                          VerticalAlignment="Center"
+                          Checked="FollowCheck_Changed"
+                          Unchecked="FollowCheck_Changed"
+                          ToolTipService.ToolTip="朗读时把阅读进度同步到当前朗读的句子" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 正文 + 右侧目录 -->
+        <SplitView x:Name="TocSplit"
+                   Grid.Row="1"
+                   PanePlacement="Right"
+                   DisplayMode="Overlay"
+                   OpenPaneLength="340"
+                   IsPaneOpen="False">
+            <SplitView.Pane>
+                <Grid RowDefinitions="Auto,*,Auto" Padding="8">
+                    <TextBlock Text="目录"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Margin="8,8,8,6" />
+                    <ListView x:Name="TocList"
+                              Grid.Row="1"
+                              SelectionMode="Single"
+                              IsItemClickEnabled="True"
+                              AutomationProperties.Name="目录列表"
+                              ItemClick="TocList_ItemClick">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="models:TocItemDto">
+                                <Grid Padding="6,8" AutomationProperties.Name="{x:Bind DisplayLabel}">
+                                    <TextBlock Text="{x:Bind DisplayLabel}"
+                                               FontSize="14"
+                                               TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <Button Grid.Row="2"
+                            Content="关闭目录"
+                            Margin="8"
+                            HorizontalAlignment="Stretch"
+                            Click="TocClose_Click" />
+                </Grid>
+            </SplitView.Pane>
+
+            <ScrollViewer x:Name="ReaderScroll"
+                          ViewChanged="ReaderScroll_ViewChanged"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="ParagraphPanel"
+                            MaxWidth="860"
+                            Padding="36,28,36,100"
+                            HorizontalAlignment="Center" />
+            </ScrollViewer>
+        </SplitView>
+
+        <!-- 底部：章节切换 + 状态 -->
+        <Grid Grid.Row="2"
+              Padding="24,8"
+              ColumnDefinitions="Auto,*,Auto"
+              Background="{ThemeResource LayerFillColorDefaultBrush}">
+            <Button x:Name="PrevButton" Content="上一章" Click="PrevChapter_Click" />
+            <TextBlock x:Name="TtsStatusText"
+                       Grid.Column="1"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       FontSize="12"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       TextTrimming="CharacterEllipsis" />
+            <Button x:Name="NextButton" Grid.Column="2" Content="下一章" Click="NextChapter_Click" />
+        </Grid>
+    </Grid>
+</Page>

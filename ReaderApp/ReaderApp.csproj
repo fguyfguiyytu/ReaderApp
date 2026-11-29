@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>ReaderApp</RootNamespace>
+    <AssemblyName>ReaderApp</AssemblyName>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Product>拾页阅读</Product>
+    <AssemblyTitle>拾页阅读</AssemblyTitle>
+    <Description>WinUI 3 EPUB 阅读器（Rust 核心 + 小米 MiMo / Piper 朗读）</Description>
+    <Version>1.0.0</Version>
+    <!-- 本项目不启用 AOT，MVVM Toolkit 的字段式 ObservableProperty 警告可忽略。 -->
+    <NoWarn>$(NoWarn);MVVMTK0045</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260804001" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <!-- 构建时自动编译 Rust cdylib 并复制到输出目录；设计器/智能感知阶段跳过。 -->
+  <Target Name="BuildRustCore" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="cargo build --release --manifest-path &quot;$(MSBuildProjectDirectory)\..\reader-core\Cargo.toml&quot;" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\reader-core\target\release\reader_core.dll"
+          DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- dotnet publish 时把 Rust 原生库一并放进发布目录。 -->
+  <Target Name="CopyRustCoreToPublish" AfterTargets="Publish" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\reader-core\target\release\reader_core.dll"
+          DestinationFolder="$(PublishDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- WinUI 3 自定义 publish 目录时，XAML 编译产物（.xbf 与 ReaderApp.pri）可能不会自动进入 publish，显式复制。 -->
+  <Target Name="CopyXamlResourcesToPublish" AfterTargets="Publish" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_XbfToPublish Include="$(TargetDir)**\*.xbf" />
+      <_PriToPublish Include="$(TargetDir)ReaderApp.pri" Condition="Exists('$(TargetDir)ReaderApp.pri')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_XbfToPublish)"
+          DestinationFiles="@(_XbfToPublish->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_PriToPublish)"
+          DestinationFolder="$(PublishDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

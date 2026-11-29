@@ -1,0 +1,25 @@
+# Rust
+reader-core/target/
+**/*.rs.bk
+
+# .NET / WinUI
+ReaderApp/bin/
+ReaderApp/obj/
+ReaderApp/*.user
+*.suo
+[Bb]in/
+[Oo]bj/
+
+# 构建与发布产物
+dist/
+publish/
+*.appx
+*.msix
+*.msixupload
+
+# 本地工具与缓存
+.vs/
+.idea/
+.vscode/
+*.log
+*.tmp

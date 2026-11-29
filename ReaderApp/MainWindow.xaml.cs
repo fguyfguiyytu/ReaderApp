@@ -1,0 +1,50 @@
+using System;
+using System.IO;
+using Microsoft.UI.Xaml;
+using ReaderApp.Views;
+using Windows.Graphics;
+
+namespace ReaderApp;
+
+public sealed partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+        Title = "拾页阅读";
+
+        try
+        {
+            AppWindow.Resize(new SizeInt32(1200, 820));
+        }
+        catch
+        {
+            // 某些远程桌面/精简环境不支持调整大小，忽略即可。
+        }
+
+        try
+        {
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+            if (File.Exists(iconPath))
+            {
+                AppWindow.SetIcon(iconPath);
+            }
+        }
+        catch
+        {
+            // 图标加载失败不影响主流程。
+        }
+
+        RootFrame.Navigate(typeof(LibraryPage));
+        Closed += OnClosed;
+    }
+
+    private void OnClosed(object sender, WindowEventArgs args)
+    {
+        if (RootFrame.Content is ReaderPage reader)
+        {
+            reader.SaveImmediately();
+            reader.DisposeTts();
+        }
+    }
+}
