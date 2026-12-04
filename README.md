@@ -10,7 +10,7 @@
 - 朗读：默认使用**小米 MiMo-TTS**（在线，音色自然），支持「朗读本页 / 朗读本章」、暂停/继续/停止、中文音色选择、语速调节；可在「朗读设置」中切换为 **Piper 离线** 通道。开启「连续朗读」后，本章播放时会在后台**预合成下一章**，播完自动接续，切换几乎无等待。开启「文字跟踪」后，当前正在朗读的**句子会高亮并自动滚动**到可视区域；再开「逐字」会在句内按音频进度**逐字推进高亮**。开启「多音色」后，由 MiMo 文本模型或第三方 OpenAI 兼容 API 自动判断旁白/男/女对话并切换音色。
 - 右键菜单：在正文任意段落上右键可**从这里开始朗读**、在本段添加书签、复制本段。
 - 键盘：Ctrl+F 搜索、F3 / Shift+F3 命中导航、空格暂停/继续、←/→ 与 PageUp/PageDown 翻页、Esc 关闭面板或清除高亮。
-- 数据本地保存：书籍、章节、封面、阅读进度、书签、排版设置都在本机；只有使用 MiMo 朗读时才会把**待朗读文本**发送到 `api.xiaomimimo.com`。
+- 数据本地保存：书籍、章节、封面、阅读进度、书签、排版设置都在本机；**API Key 用 Windows DPAPI 加密后存库**（绑定当前用户，换机需重填）；只有使用 MiMo 朗读时才会把**待朗读文本**发送到 `api.xiaomimimo.com`。
 
 ## 界面截图
 
@@ -137,7 +137,7 @@ powershell -ExecutionPolicy Bypass -File scripts\set-mimo-key.ps1
 [Environment]::SetEnvironmentVariable('MIMO_API_KEY', '你的 Key', 'User')
 ```
 
-也可以不设环境变量，启动应用后打开阅读页右上角「朗读设置」，把 Key 填进去（保存在本机 `%LOCALAPPDATA%\ReaderApp\reader.db`）。**环境变量优先于本机设置。**
+也可以不设环境变量，启动应用后打开阅读页右上角「朗读设置」，把 Key 填进去。应用内的 Key 会用 **DPAPI 加密后**保存在本机 `%LOCALAPPDATA%\ReaderApp\reader.db`（详见下文「API Key 的本地加密存储」）。**环境变量优先于本机设置。**
 
 > 如果设置环境变量后应用仍提示“未配置”，请注销/重新登录 Windows，或直接在应用内「朗读设置」填写（部分系统不会立即把新的用户环境变量传给已运行的资源管理器）。
 
@@ -539,10 +539,30 @@ tts-cache/           合成 WAV 缓存（7 天或 500 MB 上限自动清理）
 books(id, title, author, language, identifier, cover_path, source_path, chapter_count, added_at)
 chapters(book_id, idx, title, content, char_count)
 reading_progress(book_id, chapter_index, char_offset, updated_at)
-settings(key, value)   -- ttsConfig（含 MiMo Key，本机明文存储）
+bookmarks(id, book_id, chapter_index, char_offset, note, created_at)
+chapter_anchors(book_id, chapter_index, label, char_offset)
+settings(key, value)   -- ttsConfig / reader.settings / secrets.migrated
 ```
 
-> 注意：若在应用内保存 MiMo Key，它会以明文保存在本机 SQLite 中；更推荐使用环境变量。朗读时发送到小米服务器的只有待朗读文本与音色参数，不会发送书籍文件或阅读进度。
+### API Key 的本地加密存储
+
+MiMo API Key 与第三方角色分析 API Key **不再以明文写入数据库**：
+
+```text
+明文 --DPAPI CryptProtectData（当前 Windows 用户 + 应用级 entropy）--> dpapi:v1:<base64>
+```
+
+- 落库形式：`settings.ttsConfig` 中的 `mimoApiKey` / `roleApiKey` 都是 `dpapi:v1:...` 密文；
+- 读取时在 Rust 内解密，只用于发起 HTTPS 请求，**不会回传给前端**；「朗读设置」里只显示「已配置；留空保持不变」；
+- **旧数据自动迁移**：启动时若发现明文 Key（老版本写入），会自动加密并写回；
+- **残留清理**：迁移后执行一次 `VACUUM` + `PRAGMA wal_checkpoint(TRUNCATE)`，把旧明文从数据库空闲页与 `-wal` 文件里清掉（`secrets.migrated` 标记保证只做一次）；
+- 加密绑定**当前 Windows 用户 + 当前机器**：把 `reader.db` 拷到别的机器/别的用户下，Key 无法解密，需要在「朗读设置」重新填写；
+- 环境变量 `MIMO_API_KEY` / `ROLE_API_KEY` 仍然优先，且由用户自行管理（本应用不写环境变量）；
+- 若需要彻底清除密钥，可在「朗读设置」里把 Key 清空后保存。
+
+> 朗读时发送到小米服务器的只有待朗读文本与音色参数，不会发送书籍文件或阅读进度。
+
+**实测**：迁移后数据库与 `-wal` 中 `mimoApiKey`/`roleApiKey` 均为 `dpapi:v1:` 密文，明文残留 0 处；真实 MiMo 合成成功（解密后的 Key 可用），发布版朗读 36 秒无异常。
 
 ## 常见问题
 
@@ -575,6 +595,8 @@ settings(key, value)   -- ttsConfig（含 MiMo Key，本机明文存储）
 - 逐字/句内进度按「块内字数比例」插值估算，与真实发音可能略有偏差；不是强制对齐（forced alignment）。
   同理，合成块内各句的边界时间是按字数推算的，跟踪粒度仍是“句”。
 - 多音色下角色→音色映射固定（旁白=当前音色、男=白桦、女=冰糖），且多音色时不做下一章预合成。
+- API Key 加密绑定**当前 Windows 用户**：拷贝 `reader.db` 到其他机器/用户后需要重新填写 Key；
+  环境变量 `MIMO_API_KEY` / `ROLE_API_KEY` 属于用户自行管理的明文凭据，不在本应用加密范围内。
 - 高对比度只在检测到系统开关时切换到系统配色，未做单独的对比度主题调色。
 - 云同步、多窗口/分屏、移动端不在路线图内。
 - MiMo、Piper 与语音模型分别遵循其上游许可证；本仓库不包含模型/密钥。
@@ -614,6 +636,7 @@ settings(key, value)   -- ttsConfig（含 MiMo Key，本机明文存储）
 | 闪退诊断与防护 | ✅ 正常关闭写 `exit`；强制结束进程后下次启动记录 `previous session ended abnormally`；原生回调全部加释放判断与异常吞噬 |
 | 完整预合成 | ✅ 可选，仅短页/短章（≤40 句）生效；长章自动边合成边播，避免长时间等待 |
 | 第三方角色分析 API（OpenAI 兼容） | ✅ 已用用户配置的 StarAPI/GLM 实测：Bearer Key、角色数组解析 |
+| API Key DPAPI 加密存储 + 旧数据迁移 | ✅ 7 个 Rust 测试通过；真实库迁移后 db/-wal 中均为 `dpapi:v1:` 密文、明文残留 0；真实 MiMo 合成成功 |
 | 真实 MiMo：预合成提前 + 自动续章 + 文字跟踪 | ✅ 3 章验证书：t8 显示「正在合成 3/4 · 预合成下一章」，t20 已进入第二章，t35 进入第三章 |
 | 朗读本页自动翻页 | ✅ 当前页读完自动下滚一页，章末自动进下一章 |
 | 标点清洗（引号/括号/句首句尾标点不朗读） | ✅ mock 抓包验证（真实 MiMo 走同一清洗路径） |

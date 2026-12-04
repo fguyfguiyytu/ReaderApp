@@ -125,6 +125,15 @@
 
 ## 已修复的缺陷记录
 
+- **API Key 明文存储**（2026-12）：
+  旧版本把 MiMo / 第三方角色 API Key 以明文 JSON 存在 SQLite `settings.ttsConfig`。
+  修复：新增 `secret` 模块用 Windows DPAPI（`CryptProtectData`，附加应用级 entropy）加密，
+  落库为 `dpapi:v1:<base64>`；读取时在 Rust 内解密，UI 只拿 `mimoApiKeySet` 布尔值。
+  启动时自动把历史明文迁移为密文，并执行一次 `VACUUM` + `wal_checkpoint(TRUNCATE)` 清理残留明文
+  （`secrets.migrated` 标记幂等）。
+  验证：真实库迁移后 db 与 -wal 中仅剩 `dpapi:v1:` 密文、明文残留 0 处；
+  Rust 测试覆盖加密往返、旧明文迁移、清空 Key、损坏密文容错；真实 MiMo 合成成功。
+
 - **朗读听一会停一会**（2026-12）：
   MiMo 单次 TTS 请求有 3–4 秒固定开销（与字数关系不大），逐句合成时吞吐仅略高于实时，
   网络抖动即缓存枯竭、出现停顿。修复：**合成块合并** —— 把同一音色的相邻短句合并成
