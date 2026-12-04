@@ -125,6 +125,31 @@
 
 ## 已修复的缺陷记录
 
+- **朗读听一会停一会**（2026-12）：
+  MiMo 单次 TTS 请求有 3–4 秒固定开销（与字数关系不大），逐句合成时吞吐仅略高于实时，
+  网络抖动即缓存枯竭、出现停顿。修复：**合成块合并** —— 把同一音色的相邻短句合并成
+  ≤180 字 / ≤4 句再请求，请求数降到约 1/3；缓冲目标提到 20 秒（Piper 8 秒）；MiMo 并行度提到 3。
+  实测（34 块、22 次请求、435 秒音频）：播放墙钟 79.0 s vs 媒体 79.1 s，比例 1.00，0 次卡顿。
+  块内句子起止时间按字数比例插值，逐句高亮/逐字跟踪保持可用。
+
+- **闪退排查与崩溃防护**（2026-12）：
+  应用无法稳定复现闪退，因此先补齐诊断能力并加固崩溃高发路径：
+  - `%LOCALAPPDATA%\ReaderApp\crash.log`：XamlUnhandled / AppDomain / UnobservedTask 异常堆栈；
+  - `%LOCALAPPDATA%\ReaderApp\session.log`：启动写 start、关闭写 exit，缺少 exit 时下次启动记录
+    “previous session ended abnormally”；
+  - `READER_DEBUG_TTS=1` 输出合成/播放时间线到 `%TEMP%\reader-tts.log`；
+  - 原生播放回调（MediaEnded/MediaFailed/PlaybackStateChanged/ItemChanged/跟踪定时器）全部加
+    `_disposed` 判断与 try/catch；`Dispose` 先解绑事件再释放；窗口关闭清理异常只记日志不抛。
+  验证：正常关闭 exit code 0 并写 exit 标记；强制结束进程后下次启动正确记录异常结束标记。
+
+- **暂停后会自己恢复播放**（2026-12）：
+  长章节是“边合成边播”，后台合成每补一个音频块都会执行 `if (playbackStarted && state != Playing) _player.Play();`
+  —— 用户暂停时状态是 `Paused`，同样命中这个条件，于是**暂停约一秒后又继续播**。
+  修复：`TtsService` 增加 `_userPaused` 标记（暂停时置真、继续/停止时清零），
+  所有自动 `Play()` 分支都要求 `!_userPaused` 且状态不是 `Paused`；状态栏在暂停期间也不再被合成进度覆盖。
+  验证：龙族长章节（1584 段，合成持续进行）暂停 12 s 后截图逐像素对比正文区域 0 变化，状态栏稳定「已暂停」；
+  点「继续朗读」后播放恢复（截图差异 4.1 万像素）。
+
 - **朗读时页面不跟随高亮滚动**（2026-11）：
   旧实现用 `TextBlock.StartBringIntoView` 把“整段”滚进视野。中文长文常把一整段渲染成一个 TextBlock，
   段落可能比一屏还高，把段落顶部对齐到 30% 后高亮仍可能在屏幕外，表现为“高亮在走、页面不动”。

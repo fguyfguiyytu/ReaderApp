@@ -252,6 +252,79 @@ fn search_book_uses_reader_offset_coordinates() {
 }
 
 #[test]
+fn api_keys_are_stored_encrypted_with_dpapi() {
+    let (_dir, paths) = temp_paths();
+    let conn = db::open(&paths).unwrap();
+
+    let input = TtsConfigInput {
+        provider: Some("mimo".to_string()),
+        mimo_api_key: Some("sk-plaintext-mimo-123".to_string()),
+        role_api_key: Some("sk-plaintext-role-456".to_string()),
+        ..Default::default()
+    };
+    tts::set_config(&conn, &paths, &serde_json::to_string(&input).unwrap()).unwrap();
+
+    // 落库内容不得出现明文，必须是 DPAPI 密文。
+    let raw = db::get_setting(&conn, tts::SETTINGS_KEY).unwrap().unwrap();
+    assert!(!raw.contains("sk-plaintext-mimo-123"), "MiMo Key 不能明文入库：{raw}");
+    assert!(!raw.contains("sk-plaintext-role-456"), "角色 API Key 不能明文入库：{raw}");
+    assert!(raw.contains("dpapi:v1:"), "应写入 DPAPI 密文：{raw}");
+
+    // 密文可解密回原文（同一 Windows 用户）。
+    let stored: TtsConfigInput = serde_json::from_str(&raw).unwrap();
+    assert_eq!(
+        reader_core::secret::reveal(stored.mimo_api_key.as_deref().unwrap()).as_deref(),
+        Some("sk-plaintext-mimo-123")
+    );
+    assert_eq!(
+        reader_core::secret::reveal(stored.role_api_key.as_deref().unwrap()).as_deref(),
+        Some("sk-plaintext-role-456")
+    );
+
+    // resolve_config 内部拿到的仍是明文，可用于请求。
+    let resolved = tts::resolve_config(&conn, &paths);
+    assert!(resolved.mimo_api_key_set);
+    if std::env::var("MIMO_API_KEY").is_err() {
+        assert_eq!(resolved.mimo_api_key.as_deref(), Some("sk-plaintext-mimo-123"));
+    }
+
+    // 清空 Key 时删除记录。
+    let clear = TtsConfigInput {
+        mimo_api_key: Some(String::new()),
+        role_api_key: Some(String::new()),
+        ..Default::default()
+    };
+    tts::set_config(&conn, &paths, &serde_json::to_string(&clear).unwrap()).unwrap();
+    let raw = db::get_setting(&conn, tts::SETTINGS_KEY).unwrap().unwrap();
+    assert!(!raw.contains("dpapi:v1:"));
+}
+
+#[test]
+fn legacy_plaintext_keys_are_migrated_on_startup() {
+    let (_dir, paths) = temp_paths();
+    let conn = db::open(&paths).unwrap();
+
+    // 模拟旧版本写入的明文配置。
+    let legacy = r#"{"provider":"mimo","mimoApiKey":"sk-legacy-plain-789","roleApiKey":"sk-legacy-role-000"}"#;
+    db::set_setting(&conn, tts::SETTINGS_KEY, legacy).unwrap();
+
+    let migrated = tts::migrate_secrets(&conn).unwrap();
+    assert!(migrated, "首次迁移应发生");
+    let raw = db::get_setting(&conn, tts::SETTINGS_KEY).unwrap().unwrap();
+    assert!(!raw.contains("sk-legacy-plain-789"));
+    assert!(!raw.contains("sk-legacy-role-000"));
+    assert!(raw.contains("dpapi:v1:"));
+
+    // 幂等：再次迁移不再改动。
+    assert!(!tts::migrate_secrets(&conn).unwrap());
+
+    // 迁移后仍能正常解析出可用 Key。
+    let resolved = tts::resolve_config(&conn, &paths);
+    assert!(resolved.mimo_api_key_set);
+    assert!(resolved.role_api_key_set);
+}
+
+#[test]
 fn tts_config_resolution_and_voice_scan() {
     let (_dir, paths) = temp_paths();
     let conn = db::open(&paths).unwrap();

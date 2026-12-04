@@ -23,6 +23,7 @@ use crate::db;
 use crate::error::{AppError, AppResult};
 use crate::models::*;
 use crate::paths::AppPaths;
+use crate::secret;
 
 pub const SETTINGS_KEY: &str = "ttsConfig";
 
@@ -187,6 +188,9 @@ fn resolve_piper_paths(saved: &TtsConfigInput, paths: &AppPaths) -> Option<Resol
 }
 
 /// API Key 只用于 Rust 内部，禁止序列化/返回给 UI。
+///
+/// 本机设置里的 Key 以 DPAPI 密文保存（`dpapi:v1:...`），这里统一解密；
+/// 历史明文数据仍可读取（`secret::reveal` 会原样返回）。
 fn resolve_mimo_api_key(saved: &TtsConfigInput) -> Option<String> {
     std::env::var("MIMO_API_KEY")
         .ok()
@@ -195,10 +199,62 @@ fn resolve_mimo_api_key(saved: &TtsConfigInput) -> Option<String> {
         .or_else(|| {
             saved
                 .mimo_api_key
-                .clone()
+                .as_deref()
+                .and_then(secret::reveal)
                 .and_then(|s| normalize_opt(Some(s)))
         })
 }
+
+/// 把明文 Key 加密后写库；加密不可用时退回明文（功能优先）。
+fn encrypt_for_storage(value: Option<String>) -> Option<String> {
+    let normalized = normalize_opt(value)?;
+    Some(secret::protect(&normalized).unwrap_or(normalized))
+}
+
+/// 启动时把历史明文 Key 原地迁移为 DPAPI 密文（幂等）。
+///
+/// 迁移后执行一次 `wal_checkpoint(TRUNCATE)` + `VACUUM`，把旧明文从 WAL 与数据库空闲页里清掉，
+/// 并用 `secrets.migrated` 标记确保只做一次。
+pub fn migrate_secrets(conn: &Connection) -> AppResult<bool> {
+    let mut saved = saved_config(conn);
+    let mut changed = false;
+
+    if let Some(value) = saved.mimo_api_key.clone() {
+        if !value.trim().is_empty() && !secret::is_protected(&value) {
+            if let Some(encrypted) = secret::protect(value.trim()) {
+                saved.mimo_api_key = Some(encrypted);
+                changed = true;
+            }
+        }
+    }
+    if let Some(value) = saved.role_api_key.clone() {
+        if !value.trim().is_empty() && !secret::is_protected(&value) {
+            if let Some(encrypted) = secret::protect(value.trim()) {
+                saved.role_api_key = Some(encrypted);
+                changed = true;
+            }
+        }
+    }
+
+    if changed {
+        let text = serde_json::to_string(&saved)
+            .map_err(|e| AppError::new("JSON", format!("TTS 配置序列化失败：{e}")))?;
+        db::set_setting(conn, SETTINGS_KEY, &text)?;
+    }
+
+    // 首次迁移（或旧库尚未标记）时清理残留明文。
+    let needs_cleanup = changed || db::get_setting(conn, SECRETS_MIGRATED_KEY)?.is_none();
+    if needs_cleanup {
+        // 先 VACUUM 重写数据库页，再截断 WAL，确保旧明文不残留在 -wal/空闲页里。
+        let _ = conn.execute_batch("VACUUM;");
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        let _ = db::set_setting(conn, SECRETS_MIGRATED_KEY, "1");
+    }
+    Ok(changed)
+}
+
+/// 标记“旧明文已迁移并清理过一次”。
+const SECRETS_MIGRATED_KEY: &str = "secrets.migrated";
 
 fn provider_name(saved: &TtsConfigInput) -> String {
     if let Some(provider) = saved
@@ -270,7 +326,13 @@ pub fn resolve_config(conn: &Connection, paths: &AppPaths) -> TtsConfigDto {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .or_else(|| saved.role_api_key.clone().and_then(|s| normalize_opt(Some(s))));
+        .or_else(|| {
+            saved
+                .role_api_key
+                .as_deref()
+                .and_then(secret::reveal)
+                .and_then(|s| normalize_opt(Some(s)))
+        });
     let role_api_key_set = role_api_key.is_some();
     let mimo_ready = mimo_api_key_set && !mimo_base_url.is_empty() && !mimo_model.is_empty();
     let piper_ready = piper.is_some();
@@ -364,7 +426,8 @@ pub fn set_config(conn: &Connection, paths: &AppPaths, json_text: &str) -> AppRe
         saved.default_voice_id = normalize_opt(Some(value));
     }
     if let Some(value) = incoming.mimo_api_key {
-        saved.mimo_api_key = normalize_opt(Some(value));
+        // 空字符串表示清除；非空则 DPAPI 加密后写库（明文不落盘）。
+        saved.mimo_api_key = encrypt_for_storage(Some(value));
     }
     if let Some(value) = incoming.mimo_base_url {
         saved.mimo_base_url = normalize_opt(Some(value));
@@ -385,7 +448,7 @@ pub fn set_config(conn: &Connection, paths: &AppPaths, json_text: &str) -> AppRe
         saved.role_api_model = normalize_opt(Some(value));
     }
     if let Some(value) = incoming.role_api_key {
-        saved.role_api_key = normalize_opt(Some(value));
+        saved.role_api_key = encrypt_for_storage(Some(value));
     }
     if let Some(value) = incoming.full_pre_synthesize {
         saved.full_pre_synthesize = Some(value);

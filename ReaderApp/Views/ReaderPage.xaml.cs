@@ -49,12 +49,12 @@ public sealed partial class ReaderPage : Page
     private int _pageEndBlock = -1;
     private ReaderSettingsDto _readerSettings = new();
     private readonly SolidColorBrush _wordBrush = new(Color.FromArgb(120, 255, 196, 64));
-    private DispatcherQueueTimer? _wordTimer;
-    private readonly System.Diagnostics.Stopwatch _wordClock = new();
     private int _wordSegmentStart;
     private int _wordSegmentLength;
     private double _wordSegmentDuration;
-    private int _wordGeneration;
+    private double _wordProgress;
+    private int _lastHighlightStart = -1;
+    private int _lastHighlightLength = -1;
     private readonly List<BookmarkDto> _bookmarks = new();
     private DateTime _lastFollowSave = DateTime.MinValue;
     private List<SearchResultDto> _searchResults = new();
@@ -81,11 +81,6 @@ public sealed partial class ReaderPage : Page
         _tts.TextPositionChanged += OnTtsTextPositionChanged;
         _tts.PlaybackStarted += OnTtsPlaybackStarted;
         _tts.SetSpeed(SpeedSlider.Value);
-
-        _wordTimer = DispatcherQueue.CreateTimer();
-        _wordTimer.Interval = TimeSpan.FromMilliseconds(60);
-        _wordTimer.IsRepeating = true;
-        _wordTimer.Tick += (_, _) => UpdateWordHighlight();
 
         KeyDown += ReaderPage_KeyDown;
     }
@@ -1145,7 +1140,6 @@ public sealed partial class ReaderPage : Page
     {
         if (TrackTextCheck.IsChecked != true)
         {
-            _wordTimer?.Stop();
             ClearTrackingHighlight();
         }
     }
@@ -1153,10 +1147,6 @@ public sealed partial class ReaderPage : Page
     private async void WordTrackCheck_Changed(object sender, RoutedEventArgs e)
     {
         _readerSettings.WordTracking = WordTrackCheck.IsChecked == true;
-        if (!_readerSettings.WordTracking)
-        {
-            _wordTimer?.Stop();
-        }
         await PersistReaderSettingsAsync();
     }
 
@@ -1237,51 +1227,26 @@ public sealed partial class ReaderPage : Page
             _wordSegmentStart = start;
             _wordSegmentLength = length;
             _wordSegmentDuration = duration;
-            _wordGeneration++;
-            _wordClock.Restart();
-            ApplyTrackingHighlight(start, length);
-            if (_readerSettings.WordTracking && !_tts.IsPaused && duration > 0.3)
+            _wordProgress = e.Progress;
+            var highlightLength = length;
+            var brush = _trackingBrush;
+            if (_readerSettings.WordTracking)
             {
-                _wordTimer?.Start();
+                // 逐字：只高亮到当前进度，进度由 TtsService 按播放位置换算（不依赖本地计时器）。
+                highlightLength = Math.Clamp((int)Math.Round(length * e.Progress), 1, length);
+                brush = _wordBrush;
             }
-            else
+            // 关闭逐字时同一句会被反复通知，避免重复刷新高亮。
+            if (!_readerSettings.WordTracking
+                && start == _lastHighlightStart
+                && highlightLength == _lastHighlightLength)
             {
-                _wordTimer?.Stop();
+                return;
             }
+            _lastHighlightStart = start;
+            _lastHighlightLength = highlightLength;
+            ApplyTrackingHighlight(start, highlightLength, brush);
         });
-    }
-
-    /// <summary>
-    /// 逐字跟踪：按“已经播放的时长 / 该句总时长”估算句内已读字符，逐步扩展高亮区间。
-    /// </summary>
-    private void UpdateWordHighlight()
-    {
-        if (_ttsMode == TtsMode.None || TrackTextCheck.IsChecked != true || _wordSegmentDuration <= 0)
-        {
-            _wordTimer?.Stop();
-            return;
-        }
-        if (_tts.IsPaused)
-        {
-            _wordClock.Stop();
-            return;
-        }
-        if (!_wordClock.IsRunning)
-        {
-            _wordClock.Start();
-        }
-        var played = _wordClock.Elapsed.TotalSeconds * _tts.PlaybackRate;
-        var fraction = Math.Clamp(played / _wordSegmentDuration, 0, 1);
-        var spoken = (int)Math.Round(_wordSegmentLength * fraction);
-        if (spoken <= 1)
-        {
-            return;
-        }
-        ApplyTrackingHighlight(_wordSegmentStart, spoken, _wordBrush);
-        if (fraction >= 0.999)
-        {
-            _wordTimer?.Stop();
-        }
     }
 
     /// <summary>把“当前正在播放的句子”在正文中高亮；句子跨段落时逐段标出。</summary>
@@ -1330,9 +1295,10 @@ public sealed partial class ReaderPage : Page
     private void ClearTrackingHighlight()
     {
         _trackingGeneration++;
-        _wordTimer?.Stop();
-        _wordClock.Reset();
         _wordSegmentDuration = 0;
+        _wordProgress = 0;
+        _lastHighlightStart = -1;
+        _lastHighlightLength = -1;
         ClearHighlighterRanges();
     }
 
@@ -1510,7 +1476,8 @@ public sealed partial class ReaderPage : Page
 
         _ttsReady = config.Configured && _voices.Count > 0;
         _multiVoice = config.MultiVoice && config.Provider == "mimo" && _ttsReady;
-        _tts.MaxParallelSynthesis = config.Provider == "mimo" ? 2 : 1;
+        _tts.MaxParallelSynthesis = config.Provider == "mimo" ? 3 : 1;
+        _tts.InitialBufferSeconds = config.Provider == "mimo" ? 20.0 : 8.0;
         _tts.PreSynthesizeAll = config.FullPreSynthesize;
         if (!_ttsReady)
         {
@@ -1789,7 +1756,8 @@ public sealed partial class ReaderPage : Page
                 p =>
                 {
                     // 合成结束后可能还有一次延迟的进度回调，避免它覆盖“朗读中”状态。
-                    if (_synthesizing)
+                    // 用户暂停时也不要让进度把“已暂停”覆盖掉。
+                    if (_synthesizing && !_tts.IsPaused)
                     {
                         var suffix = _prefetchActive ? " · 预合成下一章" : "";
                         var preSynthesize = _tts.IsFullPreSynthesisRun ? " · 完整预合成" : "";
@@ -2167,7 +2135,6 @@ public sealed partial class ReaderPage : Page
         _prefetchChapterIndex = nextIndex;
         _prefetchActive = true;
         var token = cts.Token;
-        var scale = Math.Clamp(1.0 / Math.Max(0.1, speed), 0.5, 2.0);
         _ = Task.Run(async () =>
         {
             try
@@ -2176,7 +2143,9 @@ public sealed partial class ReaderPage : Page
                 await Task.Delay(600, token);
                 var chapter = ReaderNative.GetChapter(bookId, nextIndex);
                 var segments = TextChunker.SplitSegments(string.Join("\n\n", chapter.Paragraphs), 160);
-                foreach (var segment in segments)
+                // 与播放时使用同样的“合成块”规则，缓存键才能命中。
+                var chunks = TtsService.BuildChunksForPrefetch(segments, voiceId);
+                foreach (var chunk in chunks)
                 {
                     token.ThrowIfCancellationRequested();
                     for (var attempt = 0; ; attempt++)
@@ -2184,7 +2153,7 @@ public sealed partial class ReaderPage : Page
                         token.ThrowIfCancellationRequested();
                         try
                         {
-                            ReaderNative.Synthesize(segment.Text, voiceId, scale);
+                            ReaderNative.Synthesize(chunk.Text, chunk.VoiceId, 1.0);
                             break;
                         }
                         catch (NativeException ex) when (ex.Code == "TTS_BUSY" && attempt < 120)
@@ -2245,25 +2214,16 @@ public sealed partial class ReaderPage : Page
 
     private void Pause_Click(object sender, RoutedEventArgs e)
     {
-        _tts.TogglePause();
-        var paused = _tts.IsPaused;
+        // 以 TogglePause 的返回值判断状态，避免 MediaPlayer 状态异步切换导致按钮/文案错乱。
+        var paused = _tts.TogglePause();
         PauseButton.Content = paused ? "继续" : "暂停";
         if (paused)
         {
             TtsStatusText.Text = "已暂停";
-            _wordTimer?.Stop();
-            _wordClock.Stop();
         }
         else if (_ttsBusy)
         {
             TtsStatusText.Text = "朗读中…";
-            if (_readerSettings.WordTracking
-                && TrackTextCheck.IsChecked == true
-                && _wordSegmentDuration > 0.3)
-            {
-                _wordClock.Start();
-                _wordTimer?.Start();
-            }
         }
         AutomationProperties.SetName(PauseButton, paused ? "继续朗读" : "暂停朗读");
     }
@@ -2312,6 +2272,7 @@ public sealed partial class ReaderPage : Page
     {
         SetTtsBusy(false);
         PauseButton.Content = "暂停";
+        AutomationProperties.SetName(PauseButton, "暂停朗读");
     }
 
     private void OnPlaybackEnded(object? sender, EventArgs e)

@@ -30,6 +30,8 @@ pub fn state() -> AppResult<&'static AppState> {
 fn init() -> AppResult<AppState> {
     let paths = AppPaths::from_env()?;
     let conn = db::open(&paths)?;
+    // 历史明文 API Key 迁移为 DPAPI 密文；失败不影响启动（读取时仍兼容明文）。
+    let _ = tts::migrate_secrets(&conn);
     tts::cleanup_cache(&paths);
     Ok(AppState {
         paths,

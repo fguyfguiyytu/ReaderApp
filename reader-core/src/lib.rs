@@ -14,6 +14,7 @@ pub mod ffi;
 pub mod jsonutil;
 pub mod models;
 pub mod paths;
+pub mod secret;
 pub mod state;
 pub mod tts;
 

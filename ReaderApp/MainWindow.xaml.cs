@@ -41,10 +41,22 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
-        if (RootFrame.Content is ReaderPage reader)
+        try
         {
-            reader.SaveImmediately();
-            reader.DisposeTts();
+            if (RootFrame.Content is ReaderPage reader)
+            {
+                reader.SaveImmediately();
+                reader.DisposeTts();
+            }
+        }
+        catch (Exception ex)
+        {
+            // 关闭窗口时的清理异常不能向外抛，否则会变成进程崩溃。
+            App.LogCrash("MainWindow.OnClosed", ex);
+        }
+        finally
+        {
+            App.LogSession("exit");
         }
     }
 }
