@@ -2246,7 +2246,26 @@ public sealed partial class ReaderPage : Page
     private void Pause_Click(object sender, RoutedEventArgs e)
     {
         _tts.TogglePause();
-        PauseButton.Content = _tts.IsPaused ? "继续" : "暂停";
+        var paused = _tts.IsPaused;
+        PauseButton.Content = paused ? "继续" : "暂停";
+        if (paused)
+        {
+            TtsStatusText.Text = "已暂停";
+            _wordTimer?.Stop();
+            _wordClock.Stop();
+        }
+        else if (_ttsBusy)
+        {
+            TtsStatusText.Text = "朗读中…";
+            if (_readerSettings.WordTracking
+                && TrackTextCheck.IsChecked == true
+                && _wordSegmentDuration > 0.3)
+            {
+                _wordClock.Start();
+                _wordTimer?.Start();
+            }
+        }
+        AutomationProperties.SetName(PauseButton, paused ? "继续朗读" : "暂停朗读");
     }
 
     private async void Stop_Click(object sender, RoutedEventArgs e)

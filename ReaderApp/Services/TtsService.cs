@@ -75,9 +75,11 @@ public sealed class TtsService : IDisposable
             PlaybackFailed?.Invoke(this, $"音频播放失败：{args.ErrorMessage}");
     }
 
+    private bool _userPaused;
+
     public MediaPlaybackState State => _player.PlaybackSession.PlaybackState;
 
-    public bool IsPaused => State == MediaPlaybackState.Paused;
+    public bool IsPaused => _userPaused || State == MediaPlaybackState.Paused;
 
     /// <summary>并行合成数：MiMo 可并发 HTTP；Piper 串行。</summary>
     public int MaxParallelSynthesis { get; set; } = 3;
@@ -115,10 +117,13 @@ public sealed class TtsService : IDisposable
         var state = _player.PlaybackSession.PlaybackState;
         if (state == MediaPlaybackState.Playing)
         {
+            // 记住“是用户主动暂停”，后续补合成入队时不能自动重新播放。
+            _userPaused = true;
             _player.Pause();
         }
         else if (state == MediaPlaybackState.Paused)
         {
+            _userPaused = false;
             _player.Play();
         }
         // 还在合成、尚未开始播放时 no-op，避免误触“暂停”反而启动播放。
@@ -145,6 +150,7 @@ public sealed class TtsService : IDisposable
         var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
         _cts = cts;
         _synthesisCompleted = false;
+        _userPaused = false;
         _itemDurations.Clear();
         var list = new MediaPlaybackList();
         _list = list;
@@ -206,6 +212,7 @@ public sealed class TtsService : IDisposable
                     // 先攒够一段缓冲再开始播放，避免第一句播完后等下一句合成造成断音。
                     if (!IsFullPreSynthesisRun
                         && !playbackStarted
+                        && !_userPaused
                         && (completed == segments.Count || bufferedSeconds >= 12.0))
                     {
                         playbackStarted = true;
@@ -220,16 +227,18 @@ public sealed class TtsService : IDisposable
                         PlaybackStarted?.Invoke(this, EventArgs.Empty);
                     }
                     else if (playbackStarted
-                             && _player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing)
+                             && !_userPaused
+                             && _player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing
+                             && _player.PlaybackSession.PlaybackState != MediaPlaybackState.Paused)
                     {
-                        // 极端情况下缓冲耗尽，重新启动播放。
+                        // 缓冲耗尽（处于 None/Buffering）时重新启动播放；用户暂停时绝不重启。
                         _player.Play();
                     }
                 }
             }
 
             _synthesisCompleted = true;
-            if (!playbackStarted)
+            if (!playbackStarted && !_userPaused)
             {
                 if (list.Items.Count > 0)
                 {
@@ -245,6 +254,7 @@ public sealed class TtsService : IDisposable
                 PlaybackStarted?.Invoke(this, EventArgs.Empty);
             }
             else if (list.Items.Count > 0
+                     && !_userPaused
                      && _player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing
                      && _player.PlaybackSession.PlaybackState != MediaPlaybackState.Paused)
             {
@@ -348,6 +358,7 @@ public sealed class TtsService : IDisposable
     public void Stop()
     {
         _synthesisCompleted = false;
+        _userPaused = false;
         try
         {
             _cts?.Cancel();
