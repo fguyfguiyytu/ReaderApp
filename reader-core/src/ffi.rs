@@ -361,6 +361,58 @@ pub extern "C" fn native_cancel_synthesize() -> *mut c_char {
     })
 }
 
+/// 启动内嵌 WebUI 服务（桌面版「浏览器版」按钮）。`port <= 0` 时使用默认 8757。
+#[no_mangle]
+pub extern "C" fn native_start_webui(host: *const c_char, port: i32) -> *mut c_char {
+    guard(move || {
+        let host = unsafe { read_str(host)? };
+        let port = if port <= 0 || port > u16::MAX as i32 {
+            8757
+        } else {
+            port as u16
+        };
+        let info = crate::webui::start(host, port)?;
+        Ok(ok_json(&info))
+    })
+}
+
+/// 停止内嵌 WebUI 服务。
+#[no_mangle]
+pub extern "C" fn native_stop_webui() -> *mut c_char {
+    guard(|| {
+        let stopped = crate::webui::stop();
+        Ok(ok_json(&serde_json::json!({ "stopped": stopped })))
+    })
+}
+
+/// 查询内嵌 WebUI 运行状态。
+#[no_mangle]
+pub extern "C" fn native_webui_status() -> *mut c_char {
+    guard(|| {
+        let status = match crate::webui::status() {
+            Some(info) => serde_json::json!({
+                "running": true,
+                "host": info.host,
+                "port": info.port,
+                "url": info.url,
+                "lanUrl": info.lan_url,
+            }),
+            None => serde_json::json!({ "running": false }),
+        };
+        Ok(ok_json(&status))
+    })
+}
+
+/// 查询浏览器页面回报的朗读状态（合成进度 / 当前文字），供桌面版对话框实时显示。
+#[no_mangle]
+pub extern "C" fn native_webui_playback_status() -> *mut c_char {
+    guard(|| {
+        Ok(ok_json(&serde_json::json!({
+            "playback": crate::webui::playback_json(),
+        })))
+    })
+}
+
 /// 释放 Rust 分配的字符串。C# 在 `finally` 中调用，传入空指针安全。
 #[no_mangle]
 pub extern "C" fn native_free_string(ptr: *mut c_char) {

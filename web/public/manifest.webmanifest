@@ -1,0 +1,17 @@
+{
+  "name": "拾页阅读 · WebUI",
+  "short_name": "拾页阅读",
+  "description": "ReaderApp 浏览器版：EPUB 阅读、书内搜索、书签、排版与 MiMo/Piper 朗读",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1b1b1d",
+  "theme_color": "#1b1b1d",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

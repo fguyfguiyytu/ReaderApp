@@ -43,6 +43,15 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            // 关闭应用时一并停止内嵌 WebUI（同一进程内运行）。
+            try
+            {
+                ReaderApp.Services.ReaderNative.StopWebUi();
+            }
+            catch
+            {
+                // 停止失败不影响应用退出。
+            }
             if (RootFrame.Content is ReaderPage reader)
             {
                 reader.SaveImmediately();

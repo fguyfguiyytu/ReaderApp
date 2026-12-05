@@ -175,4 +175,18 @@ public static class ReaderNative
 
     public static bool CancelSynthesize() =>
         Call<CancelResultDto>(NativeMethods.native_cancel_synthesize).Cancelled;
+
+    /// <summary>启动内嵌 WebUI（在桌面版进程内运行，无需脚本/额外 exe）。</summary>
+    public static WebUiInfoDto StartWebUi(string host, int port = 8757) =>
+        Call<WebUiInfoDto>(() => NativeMethods.native_start_webui(host, port));
+
+    public static bool StopWebUi() =>
+        Call<WebUiStopResultDto>(NativeMethods.native_stop_webui).Stopped;
+
+    public static WebUiStatusDto GetWebUiStatus() =>
+        Call<WebUiStatusDto>(NativeMethods.native_webui_status);
+
+    /// <summary>浏览器页面最近一次回报的朗读状态（无状态时为 null）。</summary>
+    public static WebUiPlaybackDto? GetWebUiPlaybackStatus() =>
+        Call<WebUiPlaybackWrapperDto>(NativeMethods.native_webui_playback_status).Playback;
 }

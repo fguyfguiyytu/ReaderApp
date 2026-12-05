@@ -17,5 +17,6 @@ pub mod paths;
 pub mod secret;
 pub mod state;
 pub mod tts;
+pub mod webui;
 
 pub use error::{AppError, AppResult};

@@ -123,7 +123,99 @@
 8. ~~逐字跟踪~~ ✅
 9. 远期项（格式扩展/云同步等）
 
+## 已完成里程碑：浏览器版 WebUI（2026-12）
+
+目标：用 [WinUI on Web](https://github.com/Furry-Xiyi/WinUIonWeb)（Vue 3 的 WinUI 风格控件库）做浏览器 UI，
+功能与桌面版对齐，数据互通。
+
+架构：
+
+- `reader-server/`（Rust，tiny_http）：复用 `reader-core` 的 SQLite 与 TTS，提供 REST API、
+  静态站点、音频/封面文件；只监听 127.0.0.1，启动生成随机 token 注入 `index.html`
+  （`/api/*` 需 `X-Reader-Token`，防第三方站点调用本地 API）。
+- `web/`（Vue 3 + Vite + winuionweb）：书架 / 阅读 / 搜索 / 书签 / 排版 / 朗读设置、
+  合成块播放引擎（20 秒缓冲、3 路并行、暂停不自动恢复、逐字跟踪、连续朗读/预取下一章）、
+  键盘快捷键、右键段落菜单。
+- 契约与接口文档：[`docs/WEB_API.md`](WEB_API.md)。
+
+验收：
+
+- 浏览器自动化（puppeteer-core + 本机 Edge）：**31/31 断言通过**，无控制台错误；
+- 真实 MiMo 通道：加密 Key 解密后正常合成，文字跟踪/暂停稳定性验证通过；
+- 独立服务包默认只生成目录（不打包 zip），桌面版无需独立服务；
+  `start-web.cmd` / `stop-web.cmd` 可用。
+
+许可证：`winuionweb` 为 GPL-3.0-only，`web/` 目录按 GPL-3.0 兼容方式分发；其余代码 MIT。
+
+### WebUI 移动端适配（2026-12）
+
+- 响应式断点：`≤760px` 或手机横屏（`orientation: landscape and max-height: 540px`）切换移动布局；
+- 书架两列、搜索框占满、卡片紧凑；阅读页工具栏收敛为 ☰ 菜单，朗读栏折叠（更多按钮展开音色/语速/选项）；
+- 触屏长按 500ms 弹出段落菜单；按钮点击区域加大、`touch-action: manipulation`；页边距 `clamp()` 自适应；
+- 安全区 `env(safe-area-inset-*)` + `100dvh`；`viewport-fit=cover`；
+- PWA manifest + 192/512/maskable 图标 + theme-color，可添加到主屏幕；
+- 首次触摸静音解锁 Audio（缓解移动端异步播放被拦截）；
+- 验收：`web/scripts/e2e-mobile.mjs` 在 390×844 与 844×390 下 **16/16** 通过；
+  桌面端 `e2e.mjs` 同构建 **31/31** 通过，无控制台错误。
+
+### WebUI 内嵌进桌面版（应用内启动，无脚本）
+
+- 把 HTTP 服务从独立 `reader-server.exe` 移入 `reader-core/src/webui/`（`tiny_http` 进程内监听），
+  桌面版经 FFI `native_start_webui` / `native_stop_webui` / `native_webui_status` 控制；
+- 桌面版书架新增「浏览器版」按钮：启动/打开浏览器/停止服务，勾选后支持局域网（手机/平板）访问；
+- 关闭桌面版自动停止服务；全程无额外进程、无控制台窗口、无脚本；
+- 发布脚本自动把 `web/dist` 复制进 `ReaderApp-win-x64/web/dist`；
+- 验收：应用内启动后 `/` 200、令牌注入、`/api/health`、`/api/books` 正常，独立服务进程 0；
+  停止后端口关闭；局域网监听 `0.0.0.0:8757` 可访问；发布版 ReaderApp.exe 同样通过。
+
+### WebUI 手机播放兼容修复（2026-12）
+
+- 原因：合成是异步的，手机浏览器禁止“非点击触发”的 `play()`，因此桌面浏览器正常、手机提示播放失败；
+- 前端：点击朗读时同一手势内用静音 WAV 保温音频会话；真正播放被拦截时显示 **「▶ 点击播放」**，
+  由用户手势同步启动；媒体错误按 code 映射成中文提示（格式不支持/网络/解码/中断）；
+- 服务端：`/audio/*` 支持 `Range` 请求（206 + `Content-Range` + `Accept-Ranges`），
+  兼容 iOS Safari/Android 的流式播放与进度拖动；
+- 验收：Range 分段 100/50 字节正确；模拟 `play()` 被拦截后按钮出现、点击后成功出声、无控制台错误
+  （在 ReaderApp 进程内启动的服务上实测通过）。
+
+### 旁白识别准确率 + 朗读状态可视（2026-12）
+
+- 引号配对改为**按段落结算**：漏写闭引号只影响当前段落，不再把后续旁白整章吞进对话；
+- 对话引号判定更严格（必须句内标点/提示语/冒号/段首+句末标点），长引用、术语、书名不再误判对话；
+- 片段按“对话字符覆盖率 ≥50%”判定，旁白夹短引用仍用旁白音色；
+- 说话人性别识别优先取提示语动词前的代词/最近性别线索；AI 提示词“旁白优先” + 聚焦上下文 + few-shot，
+  并兼容中文角色标签/对象数组输出；
+- 桌面版 C# 的引号检测与规则回退同步更新；`cargo test --lib` 20/20 通过；
+- Web 页面实时回报朗读状态（合成进度/当前文字）到 `POST /api/webui/status`，
+  桌面版「浏览器版运行中」对话框每 0.7 秒刷新显示（书名章节、进度条、`合成进度：3/4（75%）`、当前句），
+  页面关闭/切走 15 秒提示“已停止更新”。
+
+### 锁屏媒体信息 + 朗读连续性（2026-12）
+
+- 浏览器 Web Media Session：metadata.title = 当前朗读句（iOS 锁屏/控制中心“歌名歌词”），
+  artist=章节、album=书名、artwork=图标；playbackState 与播放状态同步；锁屏按键播放/暂停/停止/
+  上一章/下一章/前后跳段映射到朗读引擎；不支持时退化为 `document.title`；
+- 移动端缓冲目标加大（MiMo 35s / Piper 20s）；下一块用第二个 `<audio>` 预加载（readyState=4）；
+  合成失败重试 2 次；缓冲不足显示「缓冲中…」；
+- 修复“读着读着停住（如 6/228 不动）”：预加载 `<audio>` 缺少 `ended` 事件，补上后长章节连续播放；
+  合成并发 6、每批 6 块、播放中 +20s 前瞻、120s 超时重试；缓冲状态同步显示到桌面对话框；
+- 已知限制：网页锁屏后 JS 可能被冻结，块间衔接可能停止；原生级锁屏歌词/前台服务需 WebView 壳（未做）；
+- 验收：媒体元数据/状态切换/跳段、预加载、桌面 e2e 31/31、移动端 16/16。
+
 ## 已修复的缺陷记录
+
+- **书架卡片“有些地方点不开”**（2026-12）：
+  原因有四处叠加：
+  1. 卡片模板根 `Grid` 只有 200px 宽且带外边距，item 是 224px——右侧/下方 24–28px 区域里悬停有高亮但缺少可命中的背景；
+  2. 封面的 `Image` 与占位大字 `TextBlock` 参与命中测试，遮挡了部分区域的点击；
+  3. 加载用的 `ProgressRing` 常驻可见且可命中，落在卡片中心时会吞掉点击；
+  4. `GridViewItem` 默认 4px 外边距形成卡片之间“看得见点不到”的缝隙。
+  修复：卡片根 Grid 改为铺满整个 item（224px）+ 透明背景 + 内部 padding；装饰性 `Image/TextBlock` 设
+  `IsHitTestVisible=False`；`ProgressRing` 设 `IsHitTestVisible=False` 并在空闲时 `Collapsed`；
+  `GridViewItem` 样式基于 `DefaultGridViewItemStyle` 去掉 margin/padding 让卡片无缝相邻；
+  同时给卡片补 `AutomationProperties.Name`（读屏读出书名）与 Enter/Space 打开。
+  验证：对卡片 30 个采样点（含四角、中心、padding 区域）逐个真实点击，**30/30 都能打开**；
+  卡片相邻处点击命中后一张卡；右键删除菜单正常；键盘 Enter 可打开。
 
 - **API Key 明文存储**（2026-12）：
   旧版本把 MiMo / 第三方角色 API Key 以明文 JSON 存在 SQLite `settings.ttsConfig`。

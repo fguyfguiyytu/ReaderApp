@@ -89,6 +89,20 @@ internal static class NativeMethods
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr native_cancel_synthesize();
 
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr native_start_webui(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string host,
+        int port);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr native_stop_webui();
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr native_webui_status();
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr native_webui_playback_status();
+
     /// <summary>释放 Rust 分配的字符串。传入 IntPtr.Zero 安全。</summary>
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void native_free_string(IntPtr ptr);

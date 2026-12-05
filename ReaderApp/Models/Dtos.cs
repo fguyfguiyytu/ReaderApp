@@ -167,3 +167,45 @@ public sealed class CancelResultDto
 {
     public bool Cancelled { get; set; }
 }
+
+/// <summary>内嵌 WebUI 启动结果（地址/令牌由 Rust 服务返回）。</summary>
+public sealed class WebUiInfoDto
+{
+    public string Host { get; set; } = "127.0.0.1";
+    public int Port { get; set; } = 8757;
+    public string Url { get; set; } = "";
+    public string? LanUrl { get; set; }
+    public string Token { get; set; } = "";
+}
+
+public sealed class WebUiStatusDto
+{
+    public bool Running { get; set; }
+    public string? Host { get; set; }
+    public int Port { get; set; }
+    public string? Url { get; set; }
+    public string? LanUrl { get; set; }
+}
+
+public sealed class WebUiStopResultDto
+{
+    public bool Stopped { get; set; }
+}
+
+/// <summary>浏览器页面回报的朗读状态（合成进度 / 当前朗读文字）。</summary>
+public sealed class WebUiPlaybackDto
+{
+    public string? State { get; set; }
+    public string? BookTitle { get; set; }
+    public string? ChapterTitle { get; set; }
+    public string? CurrentText { get; set; }
+    public int SynthDone { get; set; }
+    public int SynthTotal { get; set; }
+    public string? Error { get; set; }
+    public long UpdatedAt { get; set; }
+}
+
+public sealed class WebUiPlaybackWrapperDto
+{
+    public WebUiPlaybackDto? Playback { get; set; }
+}

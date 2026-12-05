@@ -1879,20 +1879,56 @@ public sealed partial class ReaderPage : Page
         foreach (var segment in segments)
         {
             var segmentEnd = segment.Start + segment.Length;
-            flags.Add(dialogueSpans.Any(span =>
-                segment.Start < span.End + 1 && segmentEnd > span.Start));
+            if (segment.Length <= 0)
+            {
+                flags.Add(false);
+                continue;
+            }
+            // 只有一半以上的字符落在对话引号内才算对话；旁白里夹一句短引用仍按旁白读。
+            var covered = 0;
+            foreach (var span in dialogueSpans)
+            {
+                var overlapStart = Math.Max(segment.Start, span.Start);
+                var overlapEnd = Math.Min(segmentEnd, span.End + 1);
+                if (overlapEnd > overlapStart)
+                {
+                    covered += overlapEnd - overlapStart;
+                }
+            }
+            flags.Add(covered * 2 >= segment.Length);
         }
         return flags;
     }
 
+    /// <summary>
+    /// 找出成对的引号区间；遇到换行时把未闭合引号按“到段尾”结算，
+    /// 避免漏写闭引号的一段把后面整章旁白都吞进对话。
+    /// </summary>
     private static List<(int Start, int End)> FindQuoteSpans(string text)
     {
         var spans = new List<(int Start, int End)>();
         var stack = new Stack<(int Start, char Open)>();
+
+        void CloseParagraph(int until)
+        {
+            while (stack.Count > 0)
+            {
+                var open = stack.Pop();
+                if (until > open.Start + 1)
+                {
+                    spans.Add((open.Start, until));
+                }
+            }
+        }
+
         for (var i = 0; i < text.Length; i++)
         {
             var ch = text[i];
-            if (ch is '“' or '「' or '『')
+            if (ch is '\n' or '\r')
+            {
+                CloseParagraph(i);
+            }
+            else if (ch is '“' or '「' or '『')
             {
                 stack.Push((i, ch));
             }
@@ -1901,7 +1937,10 @@ public sealed partial class ReaderPage : Page
                 if (stack.Count > 0)
                 {
                     var open = stack.Pop();
-                    spans.Add((open.Start, i));
+                    if (i > open.Start + 1)
+                    {
+                        spans.Add((open.Start, i));
+                    }
                 }
             }
             else if (ch == '"')
@@ -1909,7 +1948,10 @@ public sealed partial class ReaderPage : Page
                 if (stack.Count > 0 && stack.Peek().Open == '"')
                 {
                     var open = stack.Pop();
-                    spans.Add((open.Start, i));
+                    if (i > open.Start + 1)
+                    {
+                        spans.Add((open.Start, i));
+                    }
                 }
                 else
                 {
@@ -1917,47 +1959,129 @@ public sealed partial class ReaderPage : Page
                 }
             }
         }
-        // 跨段落的引号可能没有在当前文本里闭合，按到文本末尾处理。
-        while (stack.Count > 0)
-        {
-            var open = stack.Pop();
-            spans.Add((open.Start, text.Length - 1));
-        }
+        CloseParagraph(text.Length);
         return spans;
     }
 
     /// <summary>
-    /// 区分“对话引号”和行文中的引用词（如 “GG”、“Good Game”）。
-    /// 短引用、后面没有“说/道/声音”等提示、前面也不是冒号的，不按角色对话处理。
+    /// 区分“对话引号”和行文中的引用词/术语/书名：只有引号内含句末标点、
+    /// 引号后有“说/道/声音”等提示、引号前是冒号，或独占段落开头且以句末标点结尾，
+    /// 才按角色对白处理。这样 `所谓“内卷式竞争”`、`“World Health Organization”`
+    /// 不会被误判成对白，旁白识别更准。
     /// </summary>
     private static bool IsDialogueSpan(string text, int start, int end)
     {
-        var content = text.Substring(start + 1, Math.Max(0, end - start - 1));
-        var beforeStart = Math.Max(0, start - 30);
+        if (end - start - 1 <= 0)
+        {
+            return false;
+        }
+        var content = text.Substring(start + 1, end - start - 1);
+        var beforeStart = Math.Max(0, start - 40);
         var before = text.Substring(beforeStart, start - beforeStart).TrimEnd();
-        var afterLength = Math.Min(40, text.Length - end - 1);
+        var afterLength = Math.Min(48, text.Length - end - 1);
         var after = afterLength > 0 ? text.Substring(end + 1, afterLength) : "";
         var containsSentencePunctuation = content.Any(ch => "。！？；…".Contains(ch));
-        var longContent = content.Length >= 12;
-        var attributedAfter = after.Contains('说') || after.Contains('道') || after.Contains('问')
-            || after.Contains('喊') || after.Contains('叫') || after.Contains('答')
-            || after.Contains("声音") || after.Contains("开口") || after.Contains("回答");
+        var trimmed = content.TrimEnd('”', '」', '』', ' ', '\u3000');
+        var endsWithTerminal = trimmed.Length > 0 && "。！？…；!?;".Contains(trimmed[^1]);
+        string[] attributes = { "说", "道", "问", "喊", "叫", "答", "声音", "开口", "回答", "低语", "咕哝" };
+        var attributedAfter = attributes.Any(after.Contains);
         var colonBefore = before.EndsWith('：') || before.EndsWith(':');
-        var inlineTerm = content.Length <= 10
-            && !containsSentencePunctuation
-            && !attributedAfter
-            && !colonBefore;
-        return !inlineTerm && (longContent || containsSentencePunctuation || attributedAfter || colonBefore);
+        var atParagraphStart = before.Length == 0
+            || before.EndsWith('\n')
+            || before.EndsWith('\r')
+            || before.EndsWith('\u3000');
+        return containsSentencePunctuation
+            || attributedAfter
+            || colonBefore
+            || (atParagraphStart && endsWithTerminal);
     }
 
+    private static readonly string[] FemaleHints =
+    {
+        "她", "母亲", "妈妈", "婶婶", "阿姨", "姐姐", "妹妹", "奶奶", "外婆", "女孩", "女人",
+        "姑娘", "少女", "女子", "妻子", "夫人", "小姐",
+    };
+
+    private static readonly string[] MaleHints =
+    {
+        "他", "父亲", "爸爸", "叔叔", "哥哥", "弟弟", "爷爷", "外公", "男孩", "男人", "少年",
+        "男子", "丈夫", "先生", "老头", "老爷子",
+    };
+
+    private static readonly string[] SpeechVerbs =
+    {
+        "说道", "说", "道", "问道", "问", "喊道", "喊", "叫道", "叫", "答道", "答", "回答",
+        "开口", "低声", "轻声", "声音", "笑道", "笑着", "叹道", "嘀咕", "嘟囔", "解释道",
+    };
+
+    /// <summary>取文本里最后出现的性别线索（越靠近对白越可能是说话人）。</summary>
+    private static string? LastGenderMention(string text)
+    {
+        var femaleAt = -1;
+        var maleAt = -1;
+        foreach (var hint in FemaleHints)
+        {
+            var position = text.LastIndexOf(hint, StringComparison.Ordinal);
+            if (position > femaleAt)
+            {
+                femaleAt = position;
+            }
+        }
+        foreach (var hint in MaleHints)
+        {
+            var position = text.LastIndexOf(hint, StringComparison.Ordinal);
+            if (position > maleAt)
+            {
+                maleAt = position;
+            }
+        }
+        if (femaleAt >= 0 && femaleAt >= maleAt)
+        {
+            return "female";
+        }
+        return maleAt >= 0 ? "male" : null;
+    }
+
+    /// <summary>从“她低声说 / 他问道 / 母亲的声音”这类提示语判断说话人性别。</summary>
+    private static string? AttributionGender(string text)
+    {
+        foreach (var verb in SpeechVerbs)
+        {
+            var searchFrom = 0;
+            while (true)
+            {
+                var position = text.IndexOf(verb, searchFrom, StringComparison.Ordinal);
+                if (position < 0)
+                {
+                    break;
+                }
+                var beforeStart = Math.Max(0, position - 6);
+                var before = text.Substring(beforeStart, position - beforeStart);
+                var gender = LastGenderMention(before);
+                if (gender is not null)
+                {
+                    return gender;
+                }
+                searchFrom = position + verb.Length;
+                if (searchFrom >= text.Length)
+                {
+                    break;
+                }
+            }
+        }
+        return LastGenderMention(text);
+    }
+
+    /// <summary>
+    /// 规则回退：非引号片段一律旁白；引号片段用“提示语/最近的性别线索”判男女。
+    /// （优先使用 Rust 侧的 AI/规则分析，这里只是接口失败时的兜底。）
+    /// </summary>
     private static List<string> HeuristicRoles(
         IReadOnlyList<TextSegment> segments,
         string context,
         IReadOnlyList<bool> quoteFlags)
     {
         var roles = new List<string>(segments.Count);
-        string[] femaleHints = { "她", "母亲", "妈妈", "婶婶", "阿姨", "姐姐", "妹妹", "奶奶", "外婆", "女孩", "女人" };
-        string[] maleHints = { "他", "父亲", "爸爸", "叔叔", "哥哥", "弟弟", "爷爷", "外公", "男孩", "男人" };
         for (var index = 0; index < segments.Count; index++)
         {
             var segment = segments[index];
@@ -1976,28 +2100,10 @@ public sealed partial class ReaderPage : Page
                 var end = Math.Min(context.Length, found + segment.Text.Length + 260);
                 window = context.Substring(start, end - start);
             }
-            var female = femaleHints.Any(window.Contains);
-            var male = maleHints.Any(window.Contains);
-            if (female && !male)
-            {
-                roles.Add("female");
-            }
-            else if (male && !female)
-            {
-                roles.Add("male");
-            }
-            else if (segment.Text.Contains('她'))
-            {
-                roles.Add("female");
-            }
-            else if (segment.Text.Contains('他'))
-            {
-                roles.Add("male");
-            }
-            else
-            {
-                roles.Add(index % 2 == 0 ? "female" : "male");
-            }
+            var gender = AttributionGender(window)
+                ?? LastGenderMention(segment.Text)
+                ?? LastGenderMention(window);
+            roles.Add(gender ?? (index % 2 == 0 ? "female" : "male"));
         }
         return roles;
     }

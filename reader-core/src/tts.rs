@@ -591,6 +591,65 @@ fn parse_mimo_error(body: &str) -> String {
 }
 
 /// 解析角色分析结果；失败返回 None，由上层回退规则判断。
+///
+/// 兼容性改进：接受数组、`{"roles":[...]}`、对象数组（`{"role":"male"}`），
+/// 以及“旁白/叙述/男声/女声/老人”等中文标签；无法识别的角色按旁白处理。
+fn normalize_role(raw: &str) -> Option<&'static str> {
+    let text = raw
+        .trim()
+        .trim_matches(|ch: char| {
+            matches!(
+                ch,
+                '"' | '\'' | '`' | '[' | ']' | '{' | '}' | ',' | '.' | ':' | '：' | '，' | '。'
+            )
+        })
+        .to_lowercase();
+    if text.is_empty() {
+        return None;
+    }
+    if text.contains("旁白")
+        || text.contains("叙述")
+        || text.contains("解说")
+        || text.contains("narration")
+        || text == "narrator"
+        || text == "n"
+        || text == "none"
+        || text == "neutral"
+    {
+        return Some("narrator");
+    }
+    if text.contains("老妇")
+        || text.contains("老奶奶")
+        || text.contains("老太太")
+        || text.contains("elder_female")
+        || text.contains("elderly female")
+    {
+        return Some("elder_female");
+    }
+    if text.contains("老人")
+        || text.contains("年长")
+        || text.contains("elder")
+        || text.contains("elderly")
+    {
+        return Some("elder_male");
+    }
+    if text.contains("儿童")
+        || text.contains("小孩")
+        || text.contains("孩子")
+        || text.contains("child")
+        || text.contains("kid")
+    {
+        return Some("child");
+    }
+    if text.contains("女") || text.contains("female") || text == "f" || text == "woman" {
+        return Some("female");
+    }
+    if text.contains("男") || text.contains("male") || text == "m" || text == "man" {
+        return Some("male");
+    }
+    None
+}
+
 fn parse_role_json(body: &str) -> Option<Vec<String>> {
     let value: serde_json::Value = serde_json::from_str(body).ok()?;
     let content = value
@@ -601,54 +660,130 @@ fn parse_role_json(body: &str) -> Option<Vec<String>> {
     if end <= start {
         return None;
     }
-    let roles: Vec<String> = serde_json::from_str(&content[start..=end]).ok()?;
-    if roles.is_empty() {
-        return None;
+    let array: serde_json::Value = serde_json::from_str(&content[start..=end]).ok()?;
+    let items = array.as_array()?;
+    let mut roles = Vec::with_capacity(items.len());
+    for item in items {
+        let raw = match item {
+            serde_json::Value::String(text) => text.as_str(),
+            serde_json::Value::Object(map) => map
+                .get("role")
+                .or_else(|| map.get("label"))
+                .or_else(|| map.get("type"))
+                .and_then(|value| value.as_str())
+                .unwrap_or_default(),
+            _ => return None,
+        };
+        roles.push(normalize_role(raw).unwrap_or("narrator").to_string());
     }
-    Some(
-        roles
-            .into_iter()
-            .map(|role| {
-                let role = role.trim().to_ascii_lowercase();
-                match role.as_str() {
-                    "male" | "female" | "narrator" | "child" | "elder" => role,
-                    _ => "narrator".to_string(),
-                }
-            })
-            .collect(),
-    )
+    if roles.is_empty() {
+        None
+    } else {
+        Some(roles)
+    }
 }
 
-/// 规则回退：根据引号与「他/她/我」等线索粗略划分旁白与男女对话。
+const FEMALE_HINTS: &[&str] = &[
+    "她", "母亲", "妈妈", "婶婶", "阿姨", "姐姐", "妹妹", "奶奶", "外婆", "女孩", "女人",
+    "姑娘", "少女", "女子", "妻子", "夫人", "小姐",
+];
+const MALE_HINTS: &[&str] = &[
+    "他", "父亲", "爸爸", "叔叔", "哥哥", "弟弟", "爷爷", "外公", "男孩", "男人", "少年",
+    "男子", "丈夫", "先生", "老头", "老爷子",
+];
+
+/// 找出一段文字里**最后出现**的性别线索（越靠近对白越可能是说话人）。
+fn last_gender_mention(text: &str) -> Option<&'static str> {
+    let mut female_at: Option<usize> = None;
+    let mut male_at: Option<usize> = None;
+    for hint in FEMALE_HINTS {
+        if let Some(position) = text.rfind(hint) {
+            female_at = Some(female_at.map_or(position, |current| current.max(position)));
+        }
+    }
+    for hint in MALE_HINTS {
+        if let Some(position) = text.rfind(hint) {
+            male_at = Some(male_at.map_or(position, |current| current.max(position)));
+        }
+    }
+    match (female_at, male_at) {
+        (Some(female), Some(male)) => {
+            if female >= male {
+                Some("female")
+            } else {
+                Some("male")
+            }
+        }
+        (Some(_), None) => Some("female"),
+        (None, Some(_)) => Some("male"),
+        (None, None) => None,
+    }
+}
+
+/// 从“提示语”里判断说话人性别：`她低声说`、`他问道`、`母亲的声音` 等。
+///
+/// 比“附近出现过他/她”更精确：优先看说/道/问等动词前 1~4 个字符。
+fn attribution_gender(after: &str) -> Option<&'static str> {
+    const VERBS: &[&str] = &[
+        "说道", "说", "道", "问道", "问", "喊道", "喊", "叫道", "叫", "答道", "答", "回答",
+        "开口", "低声", "轻声", "声音", "笑道", "笑着", "叹道", "嘀咕", "嘟囔", "解释道",
+    ];
+    for verb in VERBS {
+        let mut search_from = 0;
+        while let Some(relative) = after[search_from..].find(verb) {
+            let position = search_from + relative;
+            let before: String = after[..position]
+                .chars()
+                .rev()
+                .take(6)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            if let Some(gender) = last_gender_mention(&before) {
+                return Some(gender);
+            }
+            search_from = position + verb.len();
+            if search_from >= after.len() {
+                break;
+            }
+        }
+    }
+    last_gender_mention(after)
+}
+
+/// 规则回退：用“最近的性别线索 + 提示语”划分旁白与男女对话。
+///
+/// 准确率改进：不再整段统计“出现过他/她”（容易被他/她混杂的旁白带偏），
+/// 而是取离对白最近的性别线索；仍无法判断时才交替猜测男女。
 fn infer_dialogue_role(context: &str, segments: &[String], index: usize) -> (&'static str, bool) {
     let segment = &segments[index];
     let window = match context.find(segment) {
         Some(position) => {
-            let start = context[..position].char_indices().rev().nth(180).map(|(i, _)| i).unwrap_or(0);
+            let start = context[..position]
+                .char_indices()
+                .rev()
+                .nth(180)
+                .map(|(i, _)| i)
+                .unwrap_or(0);
             let end = (position + segment.len() + 260).min(context.len());
             context.get(start..end).unwrap_or(context)
         }
         None => context,
     };
-    let female_hints = [
-        "她", "母亲", "妈妈", "婶婶", "阿姨", "姐姐", "妹妹", "奶奶", "外婆", "女孩", "女人",
-    ];
-    let male_hints = [
-        "他", "父亲", "爸爸", "叔叔", "哥哥", "弟弟", "爷爷", "外公", "男孩", "男人",
-    ];
-    let has_female = female_hints.iter().any(|hint| window.contains(hint));
-    let has_male = male_hints.iter().any(|hint| window.contains(hint));
-    if has_female && !has_male {
-        ("female", true)
-    } else if has_male && !has_female {
-        ("male", true)
-    } else if segment.contains('她') {
-        ("female", true)
-    } else if segment.contains('他') {
-        ("male", true)
-    } else {
-        (if index % 2 == 0 { "female" } else { "male" }, false)
+    // 1) 先看离对白最近的提示语（“她轻声说”之类）。
+    if let Some(gender) = attribution_gender(window) {
+        return (gender, true);
     }
+    // 2) 再看对白片段自身与前后最近的性别线索。
+    if let Some(gender) = last_gender_mention(segment) {
+        return (gender, true);
+    }
+    if let Some(gender) = last_gender_mention(window) {
+        return (gender, true);
+    }
+    // 3) 仍无法判断：交替男女，至少避免整章同一声线。
+    (if index % 2 == 0 { "female" } else { "male" }, false)
 }
 
 fn infer_attribution_role(
@@ -657,12 +792,6 @@ fn infer_attribution_role(
     start: usize,
     end: usize,
 ) -> Option<&'static str> {
-    let female_hints = [
-        "她", "母亲", "妈妈", "婶婶", "阿姨", "姐姐", "妹妹", "奶奶", "外婆", "女孩", "女人",
-    ];
-    let male_hints = [
-        "他", "父亲", "爸爸", "叔叔", "哥哥", "弟弟", "爷爷", "外公", "男孩", "男人",
-    ];
     let first = segments.get(start)?;
     let last = segments.get(end.checked_sub(1)?)?;
     let first_position = context.find(first)?;
@@ -670,32 +799,24 @@ fn infer_attribution_role(
     let last_position = first_position + last_relative;
     let after: String = context[last_position + last.len()..]
         .chars()
-        .take(60)
+        .take(80)
         .collect();
+    // 优先看引号后的提示语（“婶婶的声音在隔壁响起”“他低声说”）。
+    if let Some(gender) = attribution_gender(&after) {
+        return Some(gender);
+    }
     let before_start = context[..first_position]
         .char_indices()
         .rev()
-        .nth(40)
+        .nth(60)
         .map(|(index, _)| index)
         .unwrap_or(0);
     let before = &context[before_start..first_position];
-    let after_female = female_hints.iter().any(|hint| after.contains(hint));
-    let after_male = male_hints.iter().any(|hint| after.contains(hint));
-    if after_female && !after_male {
-        return Some("female");
+    if let Some(gender) = attribution_gender(before) {
+        return Some(gender);
     }
-    if after_male && !after_female {
-        return Some("male");
-    }
-    let before_female = female_hints.iter().any(|hint| before.contains(hint));
-    let before_male = male_hints.iter().any(|hint| before.contains(hint));
-    if before_female && !before_male {
-        return Some("female");
-    }
-    if before_male && !before_female {
-        return Some("male");
-    }
-    None
+    // 兜底：引号前最近的性别线索。
+    last_gender_mention(before)
 }
 
 fn unify_quote_roles(
@@ -748,6 +869,35 @@ fn heuristic_roles(segments: &[String], context: &str, quote_flags: &[bool]) -> 
         }
     }
     roles
+}
+
+/// 截取首尾片段附近的原文作为模型上下文：比整章更聚焦，也避免超长被截断。
+fn focused_context(context: &str, segments: &[String], before: usize, after: usize) -> String {
+    let (Some(first), Some(last)) = (segments.first(), segments.last()) else {
+        return context.to_string();
+    };
+    let Some(first_position) = context.find(first.as_str()) else {
+        return context.to_string();
+    };
+    let last_position = context[first_position..]
+        .rfind(last.as_str())
+        .map(|relative| first_position + relative)
+        .unwrap_or(first_position);
+    let start = context[..first_position]
+        .char_indices()
+        .rev()
+        .nth(before)
+        .map(|(index, _)| index)
+        .unwrap_or(0);
+    let mut end = last_position + last.len();
+    if end > context.len() {
+        end = context.len();
+    }
+    let tail: String = context[end..].chars().take(after).collect();
+    let mut result = String::with_capacity(end - start + tail.len());
+    result.push_str(&context[start..end]);
+    result.push_str(&tail);
+    result
 }
 
 fn mimo_agent() -> AppResult<ureq::Agent> {
@@ -818,22 +968,37 @@ pub fn analyze_roles(
             })
         })
         .collect();
+    // 只给模型“这一段附近”的上下文，避免整章过长导致注意力稀释/被截断。
+    let focused = focused_context(context, segments, 1600, 1600);
+    let system_prompt = "你是中文有声书导演，任务非常明确：判断每个朗读片段是旁白还是角色对白，并给出对白角色的性别/年龄。\n\
+输入 JSON：context 是原文（含旁白与对白），segments 是顺序切分的片段，每项含 index、inQuote（是否处于对白引号内）、text。\n\
+输出：与 segments 等长的 JSON 字符串数组，元素只能是 narrator/male/female/child/elder_male/elder_female。\n\
+核心规则：\n\
+1) 旁白优先：只要片段是叙述、描写、心理活动、动作、环境、提示语（如“他说”“她叹了口气”），一律 narrator。不要因为片段里出现“他/她/名字”就判成角色。\n\
+2) inQuote=true 表示这是角色直接说出口的话（不含“他说”这类提示语），必须判成某个角色的声音，并根据上下文中的说话人（如“婶婶的声音响起”“他低声说”“母亲问”）判断 male/female/child/elder_*；无法判断时用 male，不要用 narrator。\n\
+3) inQuote=false 的片段一律 narrator（除非该句是明显的对话转述且上下文能确定说话人，但优先 narrator）。\n\
+4) 引号里只是被引用的词/术语/书名/口号（如“GG”“内卷”《小说绘》）时仍是旁白，用 narrator。\n\
+5) 同一段连续对白只能有一个说话人；不要把一句话拆成不同角色。\n\
+6) 输出必须严格是 JSON 数组，不要解释、不要 Markdown、不要额外对象。\n\
+示例：\n\
+输入 context：“快跑！”他喊道。她愣了一下。 segments：[{index:0,inQuote:true,text:“快跑！”},{index:1,inQuote:false,text:他喊道。},{index:2,inQuote:false,text:她愣了一下。}]\n\
+输出：[\"male\",\"narrator\",\"narrator\"]";
     let body = json!({
         "model": model,
         "messages": [
             {
                 "role": "system",
-                "content": "你是中文有声书导演。输入是一个 JSON 对象：context 是完整段落/章节原文，segments 是按朗读顺序切分的片段，每项包含 index、inQuote（是否为对话引号内的内容）、text。请结合 context 判断每个片段的说话角色，返回与 segments 等长的 JSON 字符串数组，元素只能是 narrator/male/female/child/elder_male/elder_female。规则：1) inQuote=true 的片段是对话，不能标为 narrator；即使说话人出现在引号后的叙述中（例如“婶婶的声音在隔壁响起”），也要根据该说话人判断对话的性别与年龄。2) 引号内只是被引用的词/术语/书名（例如“GG”、“Good Game”、《小说绘》）时属于叙述，用 narrator，不要切换角色。3) “她/母亲/妈妈/婶婶/阿姨/姐姐/妹妹/奶奶/女孩/女人”用 female 或 elder_female；“他/父亲/爸爸/叔叔/哥哥/弟弟/爷爷/男孩/男人”用 male 或 elder_male。4) 旁白用 narrator。5) 只输出 JSON 数组，不要解释或 Markdown。"
+                "content": system_prompt
             },
             {
                 "role": "user",
                 "content": json!({
-                    "context": context,
+                    "context": focused,
                     "segments": segment_items
                 }).to_string()
             }
         ],
-        "temperature": 0.1,
+        "temperature": 0.0,
         "stream": false
     });
     let agent = match mimo_agent() {
@@ -1387,7 +1552,10 @@ pub fn cleanup_cache(paths: &AppPaths) {
 
 #[cfg(test)]
 mod tests {
-    use super::{clean_speech_text, unify_quote_roles};
+    use super::{
+        clean_speech_text, heuristic_roles, infer_attribution_role, normalize_role,
+        parse_role_json, unify_quote_roles,
+    };
 
     #[test]
     fn strips_quotes_and_edge_punctuation_for_tts() {
@@ -1418,5 +1586,68 @@ mod tests {
         unify_quote_roles(&mut roles, &flags, &segments, "“一箱打折的袋装奶！还有去传达室看看！还玩游戏？有什么用？”婶婶的声音响起。");
         assert_eq!(&roles[0..4], &["female", "female", "female", "female"]);
         assert_eq!(roles[4], "narrator");
+    }
+
+    #[test]
+    fn narration_is_narrator_and_quotes_get_speaker_gender() {
+        let segments = vec![
+            "他走进房间。".to_string(),
+            "“你来了。”".to_string(),
+            "她轻声说。".to_string(),
+            "窗外的雨还在下。".to_string(),
+        ];
+        let flags = vec![false, true, false, false];
+        let context = "他走进房间。“你来了。”她轻声说。窗外的雨还在下。";
+        let roles = heuristic_roles(&segments, context, &flags);
+        assert_eq!(roles[0], "narrator");
+        assert_eq!(roles[2], "narrator");
+        assert_eq!(roles[3], "narrator");
+        // 引号后紧跟“她轻声说”，应判为女声而不是交替猜测。
+        assert_eq!(roles[1], "female");
+    }
+
+    #[test]
+    fn attribution_prefers_pronoun_right_before_speech_verb() {
+        let segments = vec!["“快走！”".to_string(), "他低声说道。".to_string()];
+        let role = infer_attribution_role(
+            "“快走！”他低声说道。",
+            &segments,
+            0,
+            1,
+        );
+        assert_eq!(role, Some("male"));
+    }
+
+    #[test]
+    fn role_labels_are_normalized_tolerantly() {
+        assert_eq!(normalize_role("narrator"), Some("narrator"));
+        assert_eq!(normalize_role("旁白"), Some("narrator"));
+        assert_eq!(normalize_role("叙述"), Some("narrator"));
+        assert_eq!(normalize_role("女声"), Some("female"));
+        assert_eq!(normalize_role("男性"), Some("male"));
+        assert_eq!(normalize_role("老奶奶"), Some("elder_female"));
+        assert_eq!(normalize_role("儿童"), Some("child"));
+        assert_eq!(normalize_role("unknown-role"), None);
+    }
+
+    #[test]
+    fn role_json_accepts_object_and_chinese_labels() {
+        let body = serde_json::json!({
+            "choices": [
+                { "message": { "content": "[{\"role\":\"旁白\"},\"女声\",\"male\"]" } }
+            ]
+        })
+        .to_string();
+        let roles = parse_role_json(&body).expect("应能解析");
+        assert_eq!(roles, vec!["narrator", "female", "male"]);
+
+        let plain = serde_json::json!({
+            "choices": [{ "message": { "content": "[\"narrator\",\"female\"]" } }]
+        })
+        .to_string();
+        assert_eq!(
+            parse_role_json(&plain).unwrap(),
+            vec!["narrator", "female"]
+        );
     }
 }

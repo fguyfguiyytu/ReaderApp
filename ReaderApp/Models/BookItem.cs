@@ -35,4 +35,7 @@ public sealed class BookItem
             }
         }
     }
+
+    /// <summary>供无障碍（Narrator）与自动化测试使用：列表项读出书名而不是类型名。</summary>
+    public override string ToString() => Title;
 }

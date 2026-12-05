@@ -1,0 +1,970 @@
+/* ReaderApp WebUI 样式：WinUI 风格外壳 + 阅读区排版/主题 + 高亮。 */
+
+:root {
+  --reader-font: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --reader-font-size: 18px;
+  --reader-line-height: 34px;
+  --reader-margin: 36px;
+  --reader-bg: #18181a;
+  --reader-fg: #e9e9eb;
+  --reader-accent: #ffd666;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #1b1b1d;
+  color: #f2f2f3;
+  font-family: var(--reader-font);
+  overflow: hidden;
+}
+
+.app-root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #1b1b1d;
+}
+
+.app-root.theme-light {
+  background: #f3f3f3;
+  color: #1b1b1d;
+}
+
+/* ---------------- 书架 ---------------- */
+
+.library {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.library-header {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 24px 32px 12px;
+}
+
+.library-title {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.library-subtitle {
+  opacity: 0.65;
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.library-header .spacer {
+  flex: 1;
+}
+
+.library-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.library-search {
+  width: 240px;
+}
+
+.library-grid-wrap {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 32px 40px;
+}
+
+.book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 20px;
+}
+
+.book-card {
+  position: relative;
+  border-radius: 8px;
+  padding: 10px;
+  cursor: pointer;
+  background: transparent;
+  transition: background 120ms ease, transform 120ms ease;
+  user-select: none;
+}
+
+.book-card:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.theme-light .book-card:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.book-cover {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #2c2c30, #3c3c44);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-size: 46px;
+  color: rgba(255, 255, 255, 0.25);
+}
+
+.book-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 10px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.book-author {
+  font-size: 12px;
+  opacity: 0.65;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-progress {
+  font-size: 12px;
+  opacity: 0.5;
+  margin-top: 4px;
+}
+
+.library-empty {
+  height: 60%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0.7;
+}
+
+.library-empty .big {
+  font-size: 44px;
+  opacity: 0.5;
+}
+
+/* ---------------- 阅读页 ---------------- */
+
+.reader {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--reader-bg);
+  color: var(--reader-fg);
+}
+
+.reader.reader-theme-dark {
+  --reader-bg: #18181a;
+  --reader-fg: #e9e9eb;
+}
+
+.reader.reader-theme-light {
+  --reader-bg: #fafafa;
+  --reader-fg: #1c1c1e;
+}
+
+.reader.reader-theme-sepia {
+  --reader-bg: #f6eedb;
+  --reader-fg: #423520;
+}
+
+.reader-topbar,
+.reader-ttsbar {
+  background: rgba(32, 32, 36, 0.96);
+  color: #f2f2f3;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.theme-light .reader-topbar,
+.theme-light .reader-ttsbar {
+  background: #e9e9ec;
+  color: #1b1b1d;
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+.reader-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+}
+
+.reader-title-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.reader-book-title {
+  font-size: 17px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-chapter-title {
+  font-size: 12px;
+  opacity: 0.65;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 8px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.theme-light .icon-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.reader-ttsbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 20px;
+  font-size: 13px;
+}
+
+.reader-ttsbar .label {
+  opacity: 0.7;
+}
+
+.speed-value {
+  min-width: 42px;
+  opacity: 0.75;
+}
+
+.reader-content-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.reader-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 28px var(--reader-margin) 120px;
+}
+
+.reader-body {
+  max-width: 860px;
+  margin: 0 auto;
+  font-size: var(--reader-font-size);
+  line-height: var(--reader-line-height);
+}
+
+.reader-body p {
+  margin: 0 0 calc(var(--reader-font-size) * 0.9);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.reader-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  background: rgba(32, 32, 36, 0.96);
+  color: #f2f2f3;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.theme-light .reader-footer {
+  background: #e9e9ec;
+  color: #1b1b1d;
+  border-top-color: rgba(0, 0, 0, 0.08);
+}
+
+.reader-status {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 文字跟踪高亮（CSS Custom Highlight API，Chromium/Edge 支持） */
+::highlight(reader-tracking) {
+  background-color: rgba(255, 214, 102, 0.42);
+  color: inherit;
+}
+
+::highlight(reader-word) {
+  background-color: rgba(255, 196, 64, 0.62);
+  color: inherit;
+}
+
+::highlight(reader-search) {
+  background-color: rgba(96, 165, 250, 0.5);
+  color: inherit;
+}
+
+/* 目录侧栏 */
+.toc-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 20;
+}
+
+.toc-pane {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 340px;
+  background: #232327;
+  color: #f2f2f3;
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  z-index: 21;
+}
+
+.theme-light .toc-pane {
+  background: #ececef;
+  color: #1b1b1d;
+}
+
+.toc-pane h3 {
+  margin: 4px 8px 8px;
+  font-size: 15px;
+}
+
+.toc-list {
+  flex: 1;
+  overflow: auto;
+}
+
+.toc-item {
+  padding: 8px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.toc-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.theme-light .toc-item:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.toc-item.anchor {
+  padding-left: 24px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+/* ---------------- 对话框内容 ---------------- */
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 420px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 4px 2px;
+}
+
+.dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dialog-row .label {
+  width: 88px;
+  flex-shrink: 0;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.dialog-row .grow {
+  flex: 1;
+}
+
+.dialog-hint {
+  font-size: 12px;
+  opacity: 0.65;
+  line-height: 1.5;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.list-row:hover {
+  background: rgba(128, 128, 128, 0.16);
+}
+
+.list-row .meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-row .name {
+  font-size: 14px;
+}
+
+.list-row .sub {
+  font-size: 12px;
+  opacity: 0.65;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 右键菜单 */
+.context-menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 170px;
+  padding: 5px;
+  border-radius: 7px;
+  background: #2b2b30;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+}
+
+.context-menu .item {
+  padding: 8px 12px;
+  border-radius: 5px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.context-menu .item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* 输入控件微调（配合 WinUIonWeb 主题） */
+.win-slider {
+  width: 140px;
+  accent-color: var(--accent-fill-color-default, #4cc2ff);
+}
+
+.progress-ring-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.status-pill {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* ---------------- 自绘模态框（搜索/书签/排版/朗读设置） ---------------- */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 400;
+}
+
+.modal {
+  width: 520px;
+  max-width: 92vw;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 9px;
+  background: #2b2b30;
+  color: #f2f2f3;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  overflow: auto;
+}
+
+.theme-light .modal {
+  background: #f7f7f8;
+  color: #1b1b1d;
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+.modal.wide {
+  width: 620px;
+}
+
+.modal-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.modal-list {
+  flex: 1;
+  min-height: 120px;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.win-select {
+  background: #323237;
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.theme-light .win-select {
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.16);
+}
+/* ---------------- 与 WinUIonWeb 控件布局配合 ---------------- */
+/* WinUIonWeb 的 Button 自带 min-width:0，放在 flex 行里会被压缩成 0 宽；固定不收缩。 */
+.win-btn {
+  flex: 0 0 auto;
+}
+
+.library-toolbar,
+.reader-toolbar,
+.reader-ttsbar > *,
+.dialog-row > * {
+  flex-shrink: 0;
+}
+
+.library-header,
+.reader-topbar,
+.reader-ttsbar {
+  flex-wrap: wrap;
+}
+
+.win-textbox {
+  flex: 0 1 auto;
+  min-width: 180px;
+}
+/* ---------------- 移动端适配 / PWA ---------------- */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.app-root {
+  height: 100vh;
+  height: 100dvh;
+}
+
+button,
+.win-btn,
+select,
+input[type='range'],
+input[type='text'],
+input[type='password'] {
+  touch-action: manipulation;
+}
+
+/* 桌面端隐藏的移动端控件 */
+.mobile-only {
+  display: none !important;
+}
+
+/* 阅读区左右边距：设置值过大时在窄屏自动收窄 */
+.reader-scroll {
+  padding-left: clamp(14px, var(--reader-margin), 36px);
+  padding-right: clamp(14px, var(--reader-margin), 36px);
+}
+
+/* 移动端菜单 */
+.mobile-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 10px;
+  z-index: 60;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 9px;
+  background: #2b2b30;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.theme-light .mobile-menu {
+  background: #f7f7f8;
+  border-color: rgba(0, 0, 0, 0.1);
+}
+
+.mobile-menu .item {
+  padding: 11px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.mobile-menu .item:hover,
+.mobile-menu .item:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.theme-light .mobile-menu .item:hover,
+.theme-light .mobile-menu .item:active {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.reader-topbar {
+  position: relative;
+}
+
+/* 朗读高级选项：桌面始终展开，移动端折叠 */
+.tts-advanced {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 760px), (orientation: landscape) and (max-height: 540px) {
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-only {
+    display: inline-flex !important;
+  }
+
+  /* 书架 */
+  .library-header {
+    padding: calc(12px + env(safe-area-inset-top)) 14px 8px;
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  .library-title {
+    font-size: 22px;
+  }
+
+  .library-subtitle {
+    display: none;
+  }
+
+  .library-toolbar {
+    width: 100%;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .library-search {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 1 1 auto;
+  }
+
+  .library-grid-wrap {
+    padding: 10px 14px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .book-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .book-card {
+    padding: 6px;
+  }
+
+  .book-cover {
+    aspect-ratio: 3 / 4;
+    font-size: 34px;
+  }
+
+  .book-title {
+    font-size: 13px;
+    margin-top: 8px;
+  }
+
+  .book-author,
+  .book-progress {
+    font-size: 11px;
+  }
+
+  .library-empty .big {
+    font-size: 36px;
+  }
+
+  /* 阅读页 */
+  .reader-topbar {
+    padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
+    gap: 6px;
+  }
+
+  .reader-book-title {
+    font-size: 15px;
+  }
+
+  .reader-chapter-title {
+    font-size: 11px;
+  }
+
+  .reader-topbar .win-btn {
+    min-height: 36px;
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  .reader-ttsbar {
+    padding: 6px 10px 8px;
+    gap: 6px;
+    row-gap: 8px;
+  }
+
+  .reader-ttsbar .win-btn {
+    min-height: 38px;
+    padding-left: 10px;
+    padding-right: 10px;
+    font-size: 13px;
+  }
+
+  .tts-advanced {
+    display: none;
+  }
+
+  .tts-advanced.expanded {
+    display: flex;
+    width: 100%;
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .tts-advanced .win-textbox,
+  .tts-advanced select {
+    max-width: 100%;
+  }
+
+  .reader-scroll {
+    padding: 16px clamp(14px, var(--reader-margin), 26px) 130px;
+  }
+
+  .reader-body {
+    max-width: 100%;
+  }
+
+  .reader-body p {
+    margin-bottom: calc(var(--reader-font-size) * 0.75);
+  }
+
+  .reader-footer {
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .reader-footer .win-btn {
+    min-height: 36px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .reader-status {
+    font-size: 11px;
+  }
+
+  /* 目录 / 对话框 / 右键菜单 */
+  .toc-pane {
+    width: min(340px, 88vw);
+    padding-top: calc(12px + env(safe-area-inset-top));
+  }
+
+  .modal {
+    width: 94vw;
+    max-height: 86vh;
+    padding: 14px;
+  }
+
+  .modal.wide {
+    width: 94vw;
+  }
+
+  .dialog-form {
+    min-width: 0;
+  }
+
+  .dialog-row .label {
+    width: 62px;
+    font-size: 12px;
+  }
+
+  .list-row {
+    padding: 10px 8px;
+  }
+
+  .context-menu {
+    min-width: 152px;
+  }
+
+  .context-menu .item {
+    padding: 12px 14px;
+    font-size: 14px;
+  }
+
+  /* WinUIOnWeb 控件在触屏上加大点击区域 */
+  .win-btn {
+    min-height: 38px;
+  }
+}
+
+/* 横屏手机：压缩上下栏 */
+@media (max-height: 540px) and (orientation: landscape) {
+  .reader-topbar {
+    padding-top: calc(4px + env(safe-area-inset-top));
+    padding-bottom: 4px;
+  }
+
+  .reader-ttsbar {
+    padding-top: 2px;
+    padding-bottom: 4px;
+  }
+
+  .reader-scroll {
+    padding-top: 10px;
+  }
+
+  .reader-footer {
+    padding-top: 2px;
+    padding-bottom: calc(2px + env(safe-area-inset-bottom));
+  }
+}
+
+/* 超小屏（老手机 / 分屏） */
+@media (max-width: 360px) {
+  .library-title {
+    font-size: 20px;
+  }
+
+  .book-grid {
+    gap: 9px;
+  }
+
+  .reader-ttsbar .win-btn {
+    font-size: 12px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+/* 窄屏手机：朗读按钮再紧凑一点，保证「更多」也在同一行 */
+@media (max-width: 430px) {
+  .reader-ttsbar {
+    gap: 5px;
+  }
+
+  .reader-ttsbar .win-btn {
+    font-size: 12px;
+    padding-left: 7px;
+    padding-right: 7px;
+    min-height: 36px;
+  }
+
+  .reader-topbar .win-btn {
+    font-size: 12px;
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+/* 手机浏览器拦截自动播放时出现的「▶ 点击播放」按钮 */
+.need-gesture-btn {
+  --ButtonBackgroundCurrent: #ffd666;
+  --ButtonBackgroundPointerOver: #ffe08a;
+  --ButtonBackgroundPressed: #f2c94c;
+  --ButtonForegroundCurrent: #1b1b1d;
+  --ButtonBorderBrushCurrent: #ffd666;
+  --ButtonBorderBrushTopCurrent: #ffd666;
+  --ButtonBorderBrushBottomCurrent: #ffd666;
+  box-shadow: 0 0 0 2px rgba(255, 214, 102, 0.55);
+  animation: need-gesture-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes need-gesture-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 214, 102, 0.35); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 214, 102, 0.12); }
+}

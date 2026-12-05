@@ -6,7 +6,7 @@
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
     <Grid Padding="36,28,36,24" RowDefinitions="Auto,*">
-        <Grid ColumnDefinitions="*,Auto,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
             <StackPanel>
                 <TextBlock Text="我的书架" FontSize="32" FontWeight="SemiBold" />
                 <TextBlock Text="导入 EPUB 电子书，离线阅读与朗读。右键点击图书可删除。"
@@ -22,8 +22,20 @@
                      AutomationProperties.Name="搜索书架"
                      TextChanged="SearchBox_TextChanged"
                      KeyDown="SearchBox_KeyDown" />
-            <Button x:Name="ImportButton"
+            <Button x:Name="WebUiButton"
                     Grid.Column="2"
+                    AutomationProperties.Name="浏览器版"
+                    VerticalAlignment="Center"
+                    Margin="0,0,10,0"
+                    Click="WebUi_Click"
+                    ToolTipService.ToolTip="在应用内启动浏览器版 WebUI（手机也可访问），无需脚本或额外程序">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE774;" FontSize="16" />
+                    <TextBlock Text="浏览器版" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="ImportButton"
+                    Grid.Column="3"
                     AutomationProperties.Name="导入 EPUB"
                     VerticalAlignment="Center"
                     Style="{StaticResource AccentButtonStyle}"
@@ -40,19 +52,39 @@
                       SelectionMode="None"
                       IsItemClickEnabled="True"
                       ItemClick="BooksGrid_ItemClick"
-                      RightTapped="BooksGrid_RightTapped">
+                      RightTapped="BooksGrid_RightTapped"
+                      KeyDown="BooksGrid_KeyDown">
+                <GridView.ItemContainerStyle>
+                    <!-- 去掉默认 item 外边距：卡片间距全部由模板内部 padding 控制，
+                         避免卡片之间出现“看得见但点不到”的空隙。 -->
+                    <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="VerticalContentAlignment" Value="Top" />
+                    </Style>
+                </GridView.ItemContainerStyle>
                 <GridView.ItemTemplate>
                     <DataTemplate x:DataType="models:BookItem">
-                        <Grid Width="200" Margin="0,0,24,28" RowDefinitions="280,Auto,Auto,Auto">
+                        <!-- 根 Grid 铺满整个 item（含 24/28 的间距）并带透明背景：
+                             这样点击卡片任意位置（包括封面右侧、标题下方、间距区域）都能命中 item。 -->
+                        <Grid Width="224"
+                              Padding="0,0,24,28"
+                              Background="Transparent"
+                              AutomationProperties.Name="{x:Bind Title}"
+                              RowDefinitions="280,Auto,Auto,Auto">
                             <Border Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                                     CornerRadius="10">
                                 <Grid>
                                     <TextBlock Text="{x:Bind Initial}"
                                                FontSize="56"
                                                Opacity="0.22"
+                                               IsHitTestVisible="False"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center" />
-                                    <Image Source="{x:Bind CoverImage}" Stretch="UniformToFill" />
+                                    <Image Source="{x:Bind CoverImage}"
+                                           Stretch="UniformToFill"
+                                           IsHitTestVisible="False" />
                                 </Grid>
                             </Border>
                             <TextBlock Grid.Row="1"
@@ -95,6 +127,7 @@
 
             <ProgressRing x:Name="BusyRing"
                           IsActive="False"
+                          IsHitTestVisible="False"
                           Width="44" Height="44"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center" />
