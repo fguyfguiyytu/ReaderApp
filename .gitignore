@@ -7,8 +7,6 @@ ReaderApp/bin/
 ReaderApp/obj/
 ReaderApp/*.user
 *.suo
-[Bb]in/
-[Oo]bj/
 
 # 构建与发布产物
 dist/
