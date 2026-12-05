@@ -1,4 +1,4 @@
-# 编译 Windows 安装包（Inno Setup 6）。
+﻿# 编译 Windows 安装包（Inno Setup 6）。
 # 前置：先运行 scripts\publish.ps1 生成 dist\ReaderApp-win-x64，并安装 Inno Setup 6。
 # 用法：
 #   powershell -ExecutionPolicy Bypass -File scripts\publish-installer.ps1
