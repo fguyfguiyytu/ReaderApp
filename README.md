@@ -1,5 +1,31 @@
 # 拾页阅读（Shiye Reader）
 
+<p align="center">
+  <img src="docs/screenshots/app-icon-preview.png" width="92" alt="拾页阅读图标">
+</p>
+
+<p align="center">
+  <a href="https://github.com/fguyfguiyytu/ReaderApp/releases/latest"><img src="https://img.shields.io/github/v/release/fguyfguiyytu/ReaderApp?label=release" alt="Release"></a>
+  <a href="https://github.com/fguyfguiyytu/ReaderApp/releases"><img src="https://img.shields.io/github/downloads/fguyfguiyytu/ReaderApp/total?label=downloads" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4" alt="Platform">
+  <img src="https://img.shields.io/badge/.NET-8-512BD4" alt=".NET 8">
+  <img src="https://img.shields.io/badge/Rust-stable-DEA584" alt="Rust">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/fguyfguiyytu/ReaderApp?color=c239b3" alt="MIT License"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/fguyfguiyytu/ReaderApp/releases/latest"><strong>⬇ 下载便携版</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://fguyfguiyytu.github.io/ReaderApp/">在线介绍页</a>
+  &nbsp;·&nbsp;
+  <a href="LICENSE">MIT License</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/demo.gif" width="880" alt="拾页阅读演示：书架、阅读、逐字跟踪、右键菜单、搜索高亮、目录锚点">
+</p>
+
+
 一个 Windows 桌面 EPUB 阅读器：**WinUI 3 (C#) 前端 + Rust cdylib 核心 + 小米 MiMo 云端朗读（Piper 离线备用）**。
 
 - 书架：导入 / 删除 EPUB，显示封面、作者、章节数与最近阅读章节；顶部可按**书名 / 作者**即时筛选（Esc 清空、Enter 打开第一条）。
@@ -658,6 +684,10 @@ MiMo API Key 与第三方角色分析 API Key **不再以明文写入数据库**
 | 逐字跟踪（句内按音频时长推进） | ✅ 截图确认句内部分高亮逐步扩展 |
 | 正文右键「从这里开始朗读」/书签/复制 | ✅ 菜单出现并由「从第 2 段开始朗读」触发合成（32 段中的后续段落） |
 | 键盘快捷键（Ctrl+F/F3/空格/方向键/PageUp/PageDown/Esc） | ✅ SendKeys 实测：Ctrl+F 打开搜索、方向键滚动（段落 top 256→0）、Esc 清除高亮 |
+
+## 关于 AI 辅助开发
+
+本项目在开发过程中使用了 **DeepSeek** 模型进行辅助（代码编写、文档整理与问题排查），部分代码与文案由 AI 协作生成。AI 产物可能存在偏差或遗漏，**如在使用中发现任何问题，请及时联系我们**——通过 [GitHub Issues](https://github.com/fguyfguiyytu/ReaderApp/issues) 提交反馈，我们会尽快核实并修复。
 
 ## 许可
 

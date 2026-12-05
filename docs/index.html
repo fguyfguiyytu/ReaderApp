@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾页阅读（Shiye Reader）— Windows 桌面 EPUB 阅读器</title>
+<meta name="description" content="拾页阅读：WinUI 3 + Rust 打造的 Windows 桌面 EPUB 阅读器，支持小米 MiMo 云端朗读与 Piper 离线朗读、文字跟踪、书内搜索、书签与排版主题。">
+<meta property="og:title" content="拾页阅读（Shiye Reader）">
+<meta property="og:description" content="WinUI 3 + Rust 的 Windows 桌面 EPUB 阅读器，支持 AI 朗读与逐字跟踪。">
+<meta property="og:image" content="screenshots/01-library.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="screenshots/app-icon-preview.png">
+<style>
+  :root {
+    --accent: #c239b3;
+    --accent-soft: #e46bd0;
+    --bg: #17171b;
+    --panel: #1f1f25;
+    --panel-2: #26262e;
+    --text: #f2f2f5;
+    --muted: #a9a9b6;
+    --line: #33333d;
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f7f7fa; --panel: #ffffff; --panel-2: #f1f1f6;
+      --text: #1b1b21; --muted: #5f5f6e; --line: #e2e2ea;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI",
+                 system-ui, -apple-system, sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent-soft); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { width: min(1120px, 92vw); margin: 0 auto; }
+
+  header.hero {
+    padding: 76px 0 56px;
+    background:
+      radial-gradient(900px 380px at 50% -120px, rgba(194, 57, 179, .28), transparent 70%),
+      var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .hero-inner { display: flex; gap: 32px; align-items: center; flex-wrap: wrap; }
+  .hero-icon {
+    width: 92px; height: 92px; border-radius: 22px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .35);
+  }
+  h1 { font-size: clamp(30px, 4.4vw, 46px); margin: 0 0 6px; letter-spacing: -.5px; }
+  .tagline { color: var(--muted); font-size: clamp(15px, 1.6vw, 18px); margin: 0; }
+  .badges { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .badges img { height: 22px; }
+
+  .cta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 28px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 13px 26px; border-radius: 999px;
+    font-weight: 600; font-size: 16px; border: 1px solid transparent;
+    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #8b2fbb);
+    color: #fff; box-shadow: 0 12px 28px rgba(194, 57, 179, .35);
+  }
+  .btn-primary:hover { transform: translateY(-2px); text-decoration: none; }
+  .btn-ghost { border-color: var(--line); color: var(--text); background: var(--panel); }
+  .btn-ghost:hover { background: var(--panel-2); text-decoration: none; }
+
+  section { padding: 64px 0; }
+  h2 { font-size: clamp(22px, 2.6vw, 30px); margin: 0 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(268px, 1fr)); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 22px 24px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .card .emoji { font-size: 22px; display: block; margin-bottom: 10px; }
+
+  .shots { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line);
+           border-radius: var(--radius); overflow: hidden; }
+  figure img { width: 100%; display: block; }
+  figcaption { padding: 12px 16px; font-size: 13.5px; color: var(--muted); }
+
+  .demo { margin: 0 auto; max-width: 960px; }
+  .demo img { width: 100%; border-radius: var(--radius);
+              border: 1px solid var(--line); display: block; }
+
+  pre {
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 12px; padding: 16px 18px; overflow-x: auto;
+    font-size: 13.5px; line-height: 1.65;
+  }
+  code { font-family: "Cascadia Code", Consolas, monospace; }
+
+  ul.plain { list-style: none; padding: 0; margin: 0; color: var(--muted); }
+  ul.plain li { padding: 7px 0 7px 26px; position: relative; }
+  ul.plain li::before {
+    content: "✓"; position: absolute; left: 0; color: var(--accent-soft); font-weight: 700;
+  }
+
+  footer {
+    border-top: 1px solid var(--line); padding: 34px 0 48px;
+    color: var(--muted); font-size: 14px;
+  }
+  footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-inner">
+    <img class="hero-icon" src="screenshots/app-icon-preview.png" alt="拾页阅读图标">
+    <div style="flex:1;min-width:280px">
+      <h1>拾页阅读</h1>
+      <p class="tagline">
+        一个 Windows 桌面 EPUB 阅读器：<strong>WinUI 3 (C#)</strong> 前端 +
+        <strong>Rust</strong> 核心，支持小米 MiMo 云端朗读与 Piper 离线朗读。
+      </p>
+      <div class="badges">
+        <a href="https://github.com/fguyfguiyytu/ReaderApp/releases/latest">
+          <img src="https://img.shields.io/github/v/release/fguyfguiyytu/ReaderApp?label=release" alt="release"></a>
+        <a href="https://github.com/fguyfguiyytu/ReaderApp/releases">
+          <img src="https://img.shields.io/github/downloads/fguyfguiyytu/ReaderApp/total?label=downloads" alt="downloads"></a>
+        <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4" alt="platform">
+        <img src="https://img.shields.io/badge/.NET-8-512BD4" alt=".NET 8">
+        <img src="https://img.shields.io/badge/Rust-stable-DEA584" alt="Rust">
+        <img src="https://img.shields.io/github/license/fguyfguiyytu/ReaderApp?color=c239b3" alt="MIT">
+      </div>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/fguyfguiyytu/ReaderApp/releases/latest">
+          ⬇ 下载便携版
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/fguyfguiyytu/ReaderApp">
+          ★ 查看源码
+        </a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>界面一览</h2>
+    <p class="lead">书架 → 阅读 → 朗读跟踪 → 搜索 → 目录，全部本地运行。</p>
+    <div class="demo">
+      <img src="screenshots/demo.gif" alt="拾页阅读功能演示：书架、阅读、逐字跟踪、右键菜单、搜索高亮、目录锚点">
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>核心特性</h2>
+    <p class="lead">为中文长文排版与「听书」场景设计。</p>
+    <div class="grid">
+      <div class="card">
+        <span class="emoji">📚</span>
+        <h3>书架与导入</h3>
+        <p>导入 / 删除 EPUB，显示封面、作者、章节数与最近阅读章节；按书名或作者即时筛选。</p>
+      </div>
+      <div class="card">
+        <span class="emoji">🔊</span>
+        <h3>AI 朗读</h3>
+        <p>默认小米 MiMo 云端 TTS，8 种中英语音、语速可调；可切换 Piper 离线通道，无需联网。</p>
+      </div>
+      <div class="card">
+        <span class="emoji">🎯</span>
+        <h3>文字跟踪</h3>
+        <p>当前句高亮并自动滚动，开启逐字后按音频进度在句内推进高亮，听读同步。</p>
+      </div>
+      <div class="card">
+        <span class="emoji">🔁</span>
+        <h3>连续朗读</h3>
+        <p>播放时后台预合成下一章，播完自动接续；合成块合并后基本无停顿。</p>
+      </div>
+      <div class="card">
+        <span class="emoji">🎭</span>
+        <h3>多音色</h3>
+        <p>由文本模型或第三方 OpenAI 兼容 API 判断旁白与角色对话，自动切换音色。</p>
+      </div>
+      <div class="card">
+        <span class="emoji">🔍</span>
+        <h3>全书搜索</h3>
+        <p>覆盖正文与章节标题，点击结果跳转并高亮，F3 / Shift+F3 在命中间移动。</p>
+      </div>
+      <div class="card">
+        <span class="emoji">🎨</span>
+        <h3>排版与主题</h3>
+        <p>字体、字号、行距、页边距与深色 / 浅色 / 护眼主题实时生效并持久化。</p>
+      </div>
+      <div class="card">
+        <span class="emoji">🔒</span>
+        <h3>数据本地</h3>
+        <p>书籍、进度、书签全部留在本机；API Key 用 Windows DPAPI 加密存库。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>更多截图</h2>
+    <div class="shots">
+      <figure>
+        <img src="screenshots/02-reader-restored.png" alt="阅读页与进度恢复" loading="lazy">
+        <figcaption>阅读页：重新打开后恢复到上次章节与段落</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/18-word-tracking.png" alt="逐字跟踪" loading="lazy">
+        <figcaption>逐字跟踪：句内按音频进度推进高亮</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/20-search-highlight.png" alt="搜索命中高亮" loading="lazy">
+        <figcaption>书内搜索：命中跳转并高亮</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/14-typography-dialog.png" alt="排版设置" loading="lazy">
+        <figcaption>排版设置：字体、字号、行距、页边距</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/17-bookmarks.png" alt="书签列表" loading="lazy">
+        <figcaption>书签：任意段落添加，列表可跳转</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/16-toc-anchors.png" alt="目录与章节内锚点" loading="lazy">
+        <figcaption>目录：支持章节内锚点跳转</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>快速开始</h2>
+    <p class="lead">免安装便携版，自带 .NET 8 运行时与 Windows App SDK。</p>
+    <pre><code># 1. 从 Releases 下载并解压
+#    ReaderApp-win-x64.zip
+
+# 2. 双击运行
+ReaderApp.exe
+
+# 3. 配置朗读（二选一）
+#    a) 应用内「朗读设置」直接填 MiMo API Key
+#    b) 写入用户环境变量后重启应用
+powershell -ExecutionPolicy Bypass -File scripts\set-mimo-key.ps1</code></pre>
+    <div class="grid" style="margin-top:18px">
+      <div class="card">
+        <h3>系统要求</h3>
+        <ul class="plain">
+          <li>Windows 10 1809+ / Windows 11（x64）</li>
+          <li>无需安装 .NET 运行时或 VC++ 运行库</li>
+          <li>MiMo 通道需联网与有效额度</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>从源码构建</h3>
+        <ul class="plain">
+          <li>.NET 8 SDK</li>
+          <li>Rust stable（MSVC 工具链）</li>
+          <li>运行 scripts\publish.ps1 打包</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>离线朗读</h3>
+        <ul class="plain">
+          <li>运行 scripts\setup-piper.ps1</li>
+          <li>在「朗读设置」切换到 Piper</li>
+          <li>无需 API Key 与网络</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 拾页阅读 · MIT License · 部分代码由 DeepSeek 辅助完成，问题请通过 <a href="https://github.com/fguyfguiyytu/ReaderApp/issues">Issues</a> 反馈</span>
+    <span>
+      <a href="https://github.com/fguyfguiyytu/ReaderApp">GitHub</a> ·
+      <a href="https://github.com/fguyfguiyytu/ReaderApp/releases">Releases</a> ·
+      <a href="https://github.com/fguyfguiyytu/ReaderApp#readme">文档</a>
+    </span>
+  </div>
+</footer>
+
+</body>
+</html>
