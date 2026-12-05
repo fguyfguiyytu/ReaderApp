@@ -26,6 +26,15 @@
 </p>
 
 
+## 下载
+
+| 版本 | 文件 | 说明 |
+| --- | --- | --- |
+| **安装版**（推荐） | [`ReaderApp-Setup-x64.exe`](https://github.com/fguyfguiyytu/ReaderApp/releases/latest) | 向导式安装，默认装到 `Program Files`（也支持仅当前用户安装）；自动创建开始菜单与可选桌面快捷方式，可在「应用和功能」中卸载 |
+| **便携版** | [`ReaderApp-win-x64.zip`](https://github.com/fguyfguiyytu/ReaderApp/releases/latest) | 解压即用，不写注册表；整个文件夹需保持完整（WinUI 3 依赖原生 DLL 与 XAML 资源） |
+
+两个版本的功能完全相同，用户数据（书籍、进度、书签、设置）都保存在 `%LOCALAPPDATA%\ReaderApp`，可以随时互相替换。
+
 一个 Windows 桌面 EPUB 阅读器：**WinUI 3 (C#) 前端 + Rust cdylib 核心 + 小米 MiMo 云端朗读（Piper 离线备用）**。
 
 - 书架：导入 / 删除 EPUB，显示封面、作者、章节数与最近阅读章节；顶部可按**书名 / 作者**即时筛选（Esc 清空、Enter 打开第一条）。

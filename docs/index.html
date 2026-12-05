@@ -141,7 +141,10 @@
       </div>
       <div class="cta">
         <a class="btn btn-primary" href="https://github.com/fguyfguiyytu/ReaderApp/releases/latest">
-          ⬇ 下载便携版
+          ⬇ 下载安装版
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/fguyfguiyytu/ReaderApp/releases/latest">
+          便携版（ZIP）
         </a>
         <a class="btn btn-ghost" href="https://github.com/fguyfguiyytu/ReaderApp">
           ★ 查看源码
@@ -245,16 +248,19 @@
 <section>
   <div class="wrap">
     <h2>快速开始</h2>
-    <p class="lead">免安装便携版，自带 .NET 8 运行时与 Windows App SDK。</p>
-    <pre><code># 1. 从 Releases 下载并解压
-#    ReaderApp-win-x64.zip
+    <p class="lead">两种安装方式，功能完全相同；都自带 .NET 8 运行时与 Windows App SDK。</p>
+    <pre><code># 方式一：安装版（推荐）
+#   运行 ReaderApp-Setup-x64.exe，按向导下一步即可
+#   可选「仅为我安装」（无需管理员权限）
+#   安装后从开始菜单启动，可在「应用和功能」中卸载
 
-# 2. 双击运行
-ReaderApp.exe
+# 方式二：便携版
+#   解压 ReaderApp-win-x64.zip，双击 ReaderApp.exe
+#   不写注册表，整个文件夹需保持完整
 
-# 3. 配置朗读（二选一）
-#    a) 应用内「朗读设置」直接填 MiMo API Key
-#    b) 写入用户环境变量后重启应用
+# 配置朗读（二选一）
+#   a) 应用内「朗读设置」直接填 MiMo API Key
+#   b) 写入用户环境变量后重启应用
 powershell -ExecutionPolicy Bypass -File scripts\set-mimo-key.ps1</code></pre>
     <div class="grid" style="margin-top:18px">
       <div class="card">
